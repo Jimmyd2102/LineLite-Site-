@@ -87,7 +87,7 @@ ${user.role === 'manager' ? navLink('/admin', 'Manager', 'admin', active) : ''}
 </nav>`
     : '';
   const who = user
-    ? `<div class="who">${esc(user.name)}<br><form method="post" action="/logout"><button class="linkbtn">Log out</button></form></div>`
+    ? `<div class="who">${esc(user.name)}<br><a href="/pin" style="font-size:13px;text-decoration:none">Change PIN</a> \u00b7 <form method="post" action="/logout"><button class="linkbtn">Log out</button></form></div>`
     : '';
   const msg = flash ? `<div class="flash ${flash.type}">${esc(flash.text)}</div>` : '';
   return new Response(
