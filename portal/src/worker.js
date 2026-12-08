@@ -67,7 +67,7 @@ async function currentUser(request, env) {
   const token = readCookie(request);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT e.id, e.name, e.phone, e.title, e.role FROM team_sessions s
+    `SELECT e.id, e.name, e.phone, e.title, e.role, e.pin_temp FROM team_sessions s
      JOIN team_employees e ON e.id = s.employee_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND e.active = 1`,
   ).bind(await sha256(token), Date.now()).first();
@@ -127,7 +127,7 @@ async function handleLogin(request, env) {
     return wrong();
   }
   await env.DB.prepare('UPDATE team_employees SET failed_attempts = 0, locked_until = 0 WHERE id = ?').bind(emp.id).run();
-  return startSession(env, emp.id, '/');
+  return startSession(env, emp.id, emp.pin_temp ? '/pin' : '/');
 }
 
 async function handleLogout(request, env) {
@@ -723,7 +723,7 @@ async function savePerson(request, env, user) {
     const values = [name, title, phone, role, active];
     if (pin) {
       const salt = randomHex(16);
-      fields.push('pin_hash = ?', 'pin_salt = ?', 'failed_attempts = 0', 'locked_until = 0');
+      fields.push('pin_hash = ?', 'pin_salt = ?', 'failed_attempts = 0', 'locked_until = 0', 'pin_temp = 1');
       values.push(await hashPin(pin, salt), salt);
     }
     const statements = [env.DB.prepare(`UPDATE team_employees SET ${fields.join(', ')} WHERE id = ?`).bind(...values, id)];
@@ -734,7 +734,7 @@ async function savePerson(request, env, user) {
     return redirect('/admin/people', ok(`Saved ${name}.`));
   }
   const salt = randomHex(16);
-  await env.DB.prepare('INSERT INTO team_employees (name, title, phone, role, pin_hash, pin_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  await env.DB.prepare('INSERT INTO team_employees (name, title, phone, role, pin_hash, pin_salt, pin_temp, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)')
     .bind(name, title, phone, role, await hashPin(pin, salt), salt, Date.now()).run();
   return adminPeople(env, user, new URL(request.url), { emp: { name, phone }, pin, flash: ok(`Added ${name}. Now send them their invite.`) });
 }
@@ -949,6 +949,53 @@ ${posts.map((p) => `<div class="card"><div class="row" style="justify-content:sp
   return layout({ title: 'Company info', body, user, active: 'admin', flash: flashFrom(url), wide: true });
 }
 
+// ── Change PIN ──
+function pinPage(user, url, flash = null) {
+  const first = !!user.pin_temp;
+  const body = `<div style="max-width:400px;margin:10px auto 0">
+<h1>${first ? `Welcome, ${esc(user.name.split(' ')[0])}` : 'Change your PIN'}</h1>
+<p class="sub">${first ? 'The office set your PIN. Want to pick your own? Choose something easy for you to remember (4–8 digits). Don’t share it.' : 'Pick a new 4–8 digit PIN.'}</p>
+<form method="post" action="/pin" class="card">
+<input type="hidden" name="action" value="change">
+${first ? '' : '<label>Current PIN</label><input name="current" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" required>'}
+<label>New PIN</label><input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" required>
+<label>Type it again</label><input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" required>
+<button class="btn block" style="margin-top:18px">Save my new PIN</button></form>
+${first
+    ? '<form method="post" action="/pin"><input type="hidden" name="action" value="keep"><button class="btn alt block">Keep the PIN I was given</button></form>'
+    : '<p style="text-align:center"><a href="/">Cancel</a></p>'}
+</div>`;
+  return layout({ title: 'Your PIN', body, user: first ? null : user, flash: flash || flashFrom(url) });
+}
+
+async function savePin(request, env, user) {
+  const data = await form(request);
+  if (data.action === 'keep') {
+    await env.DB.prepare('UPDATE team_employees SET pin_temp = 0 WHERE id = ?').bind(user.id).run();
+    return redirect('/', ok('You’re all set. You can change your PIN anytime from the top of the screen.'));
+  }
+  const pin = clean(data.pin, 20);
+  if (!validPin(pin)) return pinPage(user, new URL(request.url), err('PIN must be 4 to 8 digits.'));
+  if (pin !== clean(data.pin2, 20)) return pinPage(user, new URL(request.url), err('The two PINs don’t match. Try again.'));
+  const emp = await env.DB.prepare('SELECT pin_hash, pin_salt FROM team_employees WHERE id = ?').bind(user.id).first();
+  if (!user.pin_temp && !safeEqual(await hashPin(clean(data.current, 20), emp.pin_salt), emp.pin_hash)) {
+    return pinPage(user, new URL(request.url), err('Your current PIN isn’t right.'));
+  }
+  if (safeEqual(await hashPin(pin, emp.pin_salt), emp.pin_hash)) {
+    if (user.pin_temp) await env.DB.prepare('UPDATE team_employees SET pin_temp = 0 WHERE id = ?').bind(user.id).run();
+    return redirect('/', ok('That’s the same PIN, so nothing changed.'));
+  }
+  const salt = randomHex(16);
+  const current = await sha256(readCookie(request));
+  await env.DB.batch([
+    env.DB.prepare('UPDATE team_employees SET pin_hash = ?, pin_salt = ?, pin_temp = 0, failed_attempts = 0, locked_until = 0 WHERE id = ?')
+      .bind(await hashPin(pin, salt), salt, user.id),
+    // Log out their other devices, keep this one signed in
+    env.DB.prepare('DELETE FROM team_sessions WHERE employee_id = ? AND token_hash != ?').bind(user.id, current),
+  ]);
+  return redirect('/', ok('Your new PIN is saved. Use it next time you log in.'));
+}
+
 // ── Router ──
 export default {
   async fetch(request, env) {
@@ -982,6 +1029,10 @@ export default {
 
       const user = await currentUser(request, env);
       if (!user) return method === 'GET' ? redirect('/login') : new Response('Logged out', { status: 401 });
+
+      // Choose-your-own-PIN page; first login with an office-set PIN lands here until they pick or keep one
+      if (path === '/pin') return method === 'POST' ? savePin(request, env, user) : pinPage(user, url);
+      if (user.pin_temp && method === 'GET') return redirect('/pin');
 
       // Employee pages
       if (path === '/') return homePage(env, user, url);

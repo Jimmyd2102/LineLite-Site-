@@ -111,6 +111,15 @@ async function migrate(env) {
   if (!results.some((c) => c.name === 'visibility')) {
     await env.DB.prepare("ALTER TABLE team_docs ADD COLUMN visibility TEXT NOT NULL DEFAULT 'all'").run();
   }
+  // pin_temp = 1 means the office set this PIN, so the employee is offered to choose their own at next login.
+  const emp = await env.DB.prepare('PRAGMA table_info(team_employees)').all();
+  if (!emp.results.some((c) => c.name === 'pin_temp')) {
+    await env.DB.batch([
+      env.DB.prepare('ALTER TABLE team_employees ADD COLUMN pin_temp INTEGER NOT NULL DEFAULT 0'),
+      // Anyone added before this who hasn't logged in yet gets the prompt too
+      env.DB.prepare('UPDATE team_employees SET pin_temp = 1 WHERE id NOT IN (SELECT employee_id FROM team_sessions)'),
+    ]);
+  }
 }
 
 let schemaReady = null;
