@@ -2,3 +2,6 @@ node_modules
 .wrangler
 .dev.vars
 .DS_Store
+portal/node_modules
+portal/.wrangler
+portal/.dev.vars
