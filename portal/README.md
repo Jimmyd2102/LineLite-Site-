@@ -10,6 +10,25 @@ The employee portal. It's a separate Cloudflare Worker (`linelite-team`) from th
 - **Company**: company info (contacts, pay day, policies) and announcements.
 - **Docs**: the handbook, policies, safety, training and forms they're allowed to see. Documents marked "must sign" ask each employee to confirm they read them, and the date is recorded.
 
+- **Forms** (Docs → Fill out a form): Incident Report and HR Report, filled out right in the app, with photos on incident reports. Sending one counts as their signature, and they can see what they've sent.
+
+## Reports and Dropbox
+
+Submitted reports show up under Admin → **Reports**. Incident reports can be read by managers and admins. HR reports can only be read by admins. Whoever sent a report can always see it. Each report has a PDF download.
+
+Each report is also filed in Dropbox as a PDF, with its photos, in its own folder:
+- Incident: `/Line Lite CONCEPT/02 Line Lite Internal/Safety & Training/Incident Reports/<date> Incident Report - <name> (#id)/`
+- HR: `/Line Lite CONCEPT/02 Line Lite Internal/HR & People/HR Reports/<date> HR Report - <name> (#id)/`
+
+To use different folders, add the Worker variables `DROPBOX_INCIDENT_FOLDER` and `DROPBOX_HR_FOLDER`. If Dropbox is down or not connected, the report is still saved in the portal and shows **Try again**.
+
+**One-time Dropbox setup**
+1. Go to https://www.dropbox.com/developers/apps, sign in with the Line Lite Dropbox account, and choose **Create app** → **Scoped access** → **Full Dropbox**. Name it something like `Line Lite Portal`.
+2. On the app's **Permissions** tab, check `files.content.write`, then **Submit**.
+3. On the **Settings** tab, under **Redirect URIs**, add `https://team.linelite.net/admin/dropbox/callback`. Copy the **App key** and **App secret**.
+4. In Cloudflare, go to `linelite-team` → Settings → Variables and Secrets and add two **Secrets**: `DROPBOX_APP_KEY` and `DROPBOX_APP_SECRET`.
+5. In the portal, go to Admin → Reports → **Connect Dropbox**, then approve.
+
 ## Access levels
 
 | | Field crew | Manager | Admin |
@@ -20,6 +39,8 @@ The employee portal. It's a separate Cloudflare Worker (`linelite-team`) from th
 | Docs marked "Admins only" | | | ✓ |
 | Who's on the clock | | ✓ | ✓ |
 | Applicants (job applications from linelite.net) | | ✓ | ✓ |
+| Read submitted Incident reports | | ✓ | ✓ |
+| Read submitted HR reports | | | ✓ |
 | Timesheets, employees, uploading docs, company info, bid requests | | | ✓ |
 
 Set someone's level under Admin → Employees → Access.
