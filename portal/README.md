@@ -8,7 +8,21 @@ The employee portal. It's a separate Cloudflare Worker (`linelite-team`) from th
 - **Clock in and clock out** with one big button. GPS is saved with each punch. If the phone blocks location, the punch still saves and is flagged "No GPS" for admins.
 - **My hours**: their shifts and totals, by week (Monday to Sunday, Indiana time).
 - **Company**: company info (contacts, pay day, policies) and announcements.
-- **Docs**: the handbook, policies, safety and forms. Documents marked "must sign" ask each employee to confirm they read them, and the date is recorded.
+- **Docs**: the handbook, policies, safety, training and forms they're allowed to see. Documents marked "must sign" ask each employee to confirm they read them, and the date is recorded.
+
+## Access levels
+
+| | Field crew | Manager | Admin |
+|---|---|---|---|
+| Clock in/out, my hours, company info | ✓ | ✓ | ✓ |
+| Docs marked "Everyone" | ✓ | ✓ | ✓ |
+| Docs marked "Managers + admins" | | ✓ | ✓ |
+| Docs marked "Admins only" | | | ✓ |
+| Who's on the clock | | ✓ | ✓ |
+| Applicants (job applications from linelite.net) | | ✓ | ✓ |
+| Timesheets, employees, uploading docs, company info, bid requests | | | ✓ |
+
+Set someone's level under Admin → Employees → Access.
 
 Add to home screen: team.linelite.net/install has step-by-step instructions for iPhone and Android, and the clock screen shows a reminder until it's installed. The home screen icon is the Line Lite logo.
 
@@ -17,8 +31,9 @@ Add to home screen: team.linelite.net/install has step-by-step instructions for 
 - **Who's on**: who's clocked in right now, since when, and a map link. Shifts open longer than 14 hours are flagged "Forgot to clock out?".
 - **Timesheets**: hours per employee per day for any week, plus **Download CSV** for payroll. Tap a name to see each shift with its GPS, fix a punch, void a shift, or add a missed shift. Every change needs a reason and is kept in that employee's change log (who changed it, when, before and after). Overlapping shifts are blocked.
 - **Employees**: add people, reset PINs, give admin access, or set someone inactive (they're logged out right away and can't log in).
-- **Docs**: upload files up to 10 MB (PDF, Word, Excel, PowerPoint, text, photos) and see who has or hasn't signed.
+- **Docs**: upload files up to 10 MB (PDF, Word, Excel, PowerPoint, text, photos), choose who can see each one (Everyone, Managers + admins, or Admins only; change it any time from the list), and see who has or hasn't signed.
 - **Company info**: edit the info page and post announcements.
+- **Applicants** and **Bid requests**: the submissions from the forms on linelite.net, with resume downloads, favorites and CSV export. Same data as linelite.net/admin, which still works.
 
 ## One-time setup in Cloudflare
 

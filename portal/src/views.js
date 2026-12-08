@@ -83,6 +83,7 @@ ${navLink('/hours', 'Hours', 'hours', active)}
 ${navLink('/info', 'Company', 'info', active)}
 ${navLink('/docs', 'Docs', 'docs', active)}
 ${user.role === 'admin' ? navLink('/admin', 'Admin', 'admin', active) : ''}
+${user.role === 'manager' ? navLink('/admin', 'Manager', 'admin', active) : ''}
 </nav>`
     : '';
   const who = user
@@ -112,13 +113,20 @@ function navLink(href, label, icon, active) {
   return `<a href="${href}" class="${active === icon ? 'on' : ''}"><svg viewBox="0 0 24 24">${ICONS[icon]}</svg>${label}</a>`;
 }
 
-export function adminTabs(active) {
-  const tabs = [
-    ['now', '/admin', 'Who’s on'],
-    ['time', '/admin/time', 'Timesheets'],
-    ['people', '/admin/people', 'Employees'],
-    ['docs', '/admin/docs', 'Docs'],
-    ['info', '/admin/info', 'Company info'],
-  ];
+export function adminTabs(active, role = 'admin') {
+  const tabs = role === 'manager'
+    ? [
+      ['now', '/admin', 'Who’s on'],
+      ['applicants', '/admin/applicants', 'Applicants'],
+    ]
+    : [
+      ['now', '/admin', 'Who’s on'],
+      ['time', '/admin/time', 'Timesheets'],
+      ['people', '/admin/people', 'Employees'],
+      ['docs', '/admin/docs', 'Docs'],
+      ['info', '/admin/info', 'Company info'],
+      ['applicants', '/admin/applicants', 'Applicants'],
+      ['bids', '/admin/bids', 'Bid requests'],
+    ];
   return `<div class="tabs">${tabs.map(([k, href, label]) => `<a href="${href}" class="${k === active ? 'on' : ''}">${label}</a>`).join('')}</div>`;
 }

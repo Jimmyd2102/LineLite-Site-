@@ -8,6 +8,7 @@ import {
   ensureSchema, esc, clean, richText, normalizePhone, formatPhone, validPin, randomHex, sha256, hashPin, safeEqual,
   localDate, localInputValue, parseLocalInput, isDateStr, addDays, weekOf, fmtTime, fmtDateTime, fmtLongDate, fmtDay,
   fmtDuration, hoursDecimal, mapLink, SESSION_DAYS, MAX_FAILED_LOGINS, LOCK_MINUTES, DOC_MAX_BYTES, CHUNK_CHARS, DOC_CATEGORIES,
+  ROLES, ROLE_LABELS, DOC_AUDIENCES, canSeeDoc, docAudienceSql,
 } from './lib.js';
 import { layout, adminTabs } from './views.js';
 
@@ -236,7 +237,7 @@ async function homePage(env, user, url) {
   const today = (days[localDate(now)] || []).reduce((s, p) => s + punchMs(p, now), 0);
   const post = await env.DB.prepare('SELECT * FROM team_posts ORDER BY created_at DESC LIMIT 1').first();
   const needAck = await env.DB.prepare(
-    'SELECT COUNT(*) AS n FROM team_docs d WHERE d.require_ack = 1 AND NOT EXISTS (SELECT 1 FROM team_doc_acks a WHERE a.doc_id = d.id AND a.employee_id = ?)',
+    `SELECT COUNT(*) AS n FROM team_docs d WHERE d.require_ack = 1 AND d.visibility IN ${docAudienceSql(user.role)} AND NOT EXISTS (SELECT 1 FROM team_doc_acks a WHERE a.doc_id = d.id AND a.employee_id = ?)`,
   ).bind(user.id).first();
 
   const status = open
@@ -353,13 +354,13 @@ const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Mat
 async function docsPage(env, user, url) {
   const { results: docs } = await env.DB.prepare(
     `SELECT d.*, a.acked_at FROM team_docs d LEFT JOIN team_doc_acks a ON a.doc_id = d.id AND a.employee_id = ?
-     ORDER BY d.title COLLATE NOCASE`,
+     WHERE d.visibility IN ${docAudienceSql(user.role)} ORDER BY d.title COLLATE NOCASE`,
   ).bind(user.id).all();
   const groups = DOC_CATEGORIES.map((cat) => {
     const list = docs.filter((d) => d.category === cat);
     if (!list.length) return '';
     return `<h2>${cat}</h2>${list.map((d) => `<div class="card">
-<div class="row" style="justify-content:space-between"><div><h3>${esc(d.title)}</h3><div class="muted">${esc(d.file_name)} · ${fmtSize(d.size)} · ${fmtLongDate(d.created_at)}</div></div>
+<div class="row" style="justify-content:space-between"><div><h3>${esc(d.title)}</h3>${user.role !== 'employee' && d.visibility !== 'all' ? `<span class="pill info">${DOC_AUDIENCES[d.visibility]}</span>` : ''}<div class="muted">${esc(d.file_name)} · ${fmtSize(d.size)} · ${fmtLongDate(d.created_at)}</div></div>
 <a class="btn small alt" href="/docs/${d.id}" target="_blank" rel="noopener">Open</a></div>
 ${d.require_ack ? (d.acked_at
     ? `<div style="margin-top:10px"><span class="pill in">Signed ${fmtLongDate(d.acked_at)}</span></div>`
@@ -372,9 +373,9 @@ ${d.require_ack ? (d.acked_at
   return layout({ title: 'Documents', body, user, active: 'docs', flash: flashFrom(url) });
 }
 
-async function serveDoc(env, id) {
+async function serveDoc(env, user, id) {
   const doc = await env.DB.prepare('SELECT * FROM team_docs WHERE id = ?').bind(id).first();
-  if (!doc) return notFound();
+  if (!doc || !canSeeDoc(user.role, doc.visibility)) return notFound();
   const { results } = await env.DB.prepare('SELECT data FROM team_doc_chunks WHERE file_id = ? ORDER BY seq').bind(doc.file_id).all();
   const bin = atob(results.map((r) => r.data).join(''));
   const bytes = new Uint8Array(bin.length);
@@ -394,8 +395,8 @@ async function serveDoc(env, id) {
 async function ackDoc(request, env, user, id) {
   const data = await form(request);
   if (!data.agree) return redirect('/docs', err('Check the box to sign.'));
-  const doc = await env.DB.prepare('SELECT id, title FROM team_docs WHERE id = ? AND require_ack = 1').bind(id).first();
-  if (!doc) return redirect('/docs');
+  const doc = await env.DB.prepare('SELECT id, title, visibility FROM team_docs WHERE id = ? AND require_ack = 1').bind(id).first();
+  if (!doc || !canSeeDoc(user.role, doc.visibility)) return redirect('/docs');
   await env.DB.prepare('INSERT OR IGNORE INTO team_doc_acks (doc_id, employee_id, acked_at) VALUES (?, ?, ?)').bind(id, user.id, Date.now()).run();
   return redirect('/docs', ok(`Signed: ${doc.title}`));
 }
@@ -411,17 +412,20 @@ async function adminNow(env, user, url) {
   const on = results.filter((r) => r.punch_id);
   const off = results.filter((r) => !r.punch_id);
   const week = weekOf(localDate(now));
-  const body = `<h1>Admin</h1><p class="sub">${on.length} of ${results.length} employees on the clock right now.</p>${adminTabs('now')}
+  const isAdmin = user.role === 'admin';
+  // Managers see who's on, but timesheets stay admin-only, so names aren't links for them.
+  const nameLink = (r, week) => (isAdmin ? `<a href="/admin/time/${r.id}?week=${week}"><b>${esc(r.name)}</b></a>` : `<b>${esc(r.name)}</b>`);
+  const body = `<h1>${isAdmin ? 'Admin' : 'Manager'}</h1><p class="sub">${on.length} of ${results.length} employees on the clock right now.</p>${adminTabs('now', user.role)}
 <div class="card scroll"><table><thead><tr><th>On the clock</th><th>Since</th><th class="num">Time</th><th>Location</th></tr></thead><tbody>
 ${on.map((r) => {
     const long = now - r.clock_in > LONG_SHIFT_MS;
-    return `<tr><td><a href="/admin/time/${r.id}?week=${weekOf(localDate(r.clock_in)).start}"><b>${esc(r.name)}</b></a><div class="muted">${esc(r.title)}</div></td>
+    return `<tr><td>${nameLink(r, weekOf(localDate(r.clock_in)).start)}<div class="muted">${esc(r.title)}</div></td>
 <td>${fmtDateTime(r.clock_in)}</td><td class="num">${fmtDuration(now - r.clock_in)}${long ? '<br><span class="pill warn">Forgot to clock out?</span>' : ''}</td>
 <td>${r.in_lat != null ? `<a href="${mapLink(r.in_lat, r.in_lng)}" target="_blank" rel="noopener">Map</a>` : `<span class="pill warn">${esc(r.in_geo_error || 'None')}</span>`}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="muted">Nobody is clocked in.</td></tr>'}
 </tbody></table></div>
-<div class="card"><div class="muted" style="margin-bottom:6px">Off the clock</div>${off.map((r) => `<a href="/admin/time/${r.id}?week=${week.start}">${esc(r.name)}</a>`).join(' · ') || '<span class="muted">—</span>'}</div>`;
-  return layout({ title: 'Admin', body, user, active: 'admin', flash: flashFrom(url), wide: true });
+<div class="card"><div class="muted" style="margin-bottom:6px">Off the clock</div>${off.map((r) => (isAdmin ? `<a href="/admin/time/${r.id}?week=${week.start}">${esc(r.name)}</a>` : esc(r.name))).join(' · ') || '<span class="muted">—</span>'}</div>`;
+  return layout({ title: isAdmin ? 'Admin' : 'Manager', body, user, active: 'admin', flash: flashFrom(url), wide: true });
 }
 
 // ── Admin: timesheets ──
@@ -681,7 +685,7 @@ async function adminPeople(env, user, url, invite = null) {
 <div><label>Title</label><input name="title" maxlength="100" value="${esc(e.title || '')}" placeholder="e.g. Foreman"></div>
 <div><label>Phone (they log in with this)</label><input name="phone" type="tel" required value="${esc(e.phone ? formatPhone(e.phone) : '')}"></div>
 <div><label>${e.id ? 'New PIN (leave blank to keep)' : 'PIN (4–8 digits)'}</label><input name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" ${e.id ? '' : 'required'} autocomplete="off"></div>
-<div><label>Access</label><select name="role"><option value="employee">Employee</option><option value="admin" ${e.role === 'admin' ? 'selected' : ''}>Admin (sees timesheets, edits everything)</option></select></div>
+<div><label>Access</label><select name="role"><option value="employee">Field crew (clock, hours, company info, crew docs)</option><option value="manager" ${e.role === 'manager' ? 'selected' : ''}>Manager (also who’s on, applicants, manager docs)</option><option value="admin" ${e.role === 'admin' ? 'selected' : ''}>Admin (everything: timesheets, payroll, bids, all docs)</option></select></div>
 ${e.id ? `<div><label>Status</label><select name="active"><option value="1">Active</option><option value="0" ${e.active ? '' : 'selected'}>Inactive (can’t log in)</option></select></div>` : ''}</div>`;
   const origin = url.origin;
   const body = `<h1>Employees</h1><p class="sub">Add someone, then text them their invite. They log in with phone + PIN.</p>${adminTabs('people')}
@@ -689,7 +693,7 @@ ${invite ? inviteCard(origin, invite.emp, invite.pin) : ''}
 <details class="card" ${emps.length <= 1 && !invite ? 'open' : ''}><summary><h3>+ Add an employee</h3></summary>
 <form method="post" action="/admin/people">${field({})}<button class="btn" style="margin-top:14px">Add employee</button></form></details>
 ${emps.map((e) => `<details class="card"><summary class="row" style="justify-content:space-between">
-<div><b>${esc(e.name)}</b> ${e.role === 'admin' ? '<span class="pill info">admin</span>' : ''} ${e.active ? '' : '<span class="pill out">inactive</span>'}${e.locked_until > Date.now() ? ' <span class="pill warn">locked out</span>' : ''}
+<div><b>${esc(e.name)}</b> ${e.role !== 'employee' ? `<span class="pill info">${ROLE_LABELS[e.role] || e.role}</span>` : ''} ${e.active ? '' : '<span class="pill out">inactive</span>'}${e.locked_until > Date.now() ? ' <span class="pill warn">locked out</span>' : ''}
 <div class="muted">${esc(e.title || '')}${e.title ? ' · ' : ''}${formatPhone(e.phone)}</div></div><span class="btn small alt">Edit</span></summary>
 <form method="post" action="/admin/people"><input type="hidden" name="id" value="${e.id}">${field(e)}
 <button class="btn" style="margin-top:14px">Save</button></form>
@@ -704,7 +708,7 @@ async function savePerson(request, env, user) {
   const title = clean(data.title, 100);
   const phone = normalizePhone(data.phone);
   const pin = clean(data.pin, 20);
-  const role = data.role === 'admin' ? 'admin' : 'employee';
+  const role = ROLES.includes(data.role) ? data.role : 'employee';
   const active = id ? (data.active === '0' ? 0 : 1) : 1;
 
   if (!name) return redirect('/admin/people', err('Enter a name.'));
@@ -738,26 +742,29 @@ async function savePerson(request, env, user) {
 // ── Admin: documents ──
 async function adminDocs(env, user, url) {
   const { results: docs } = await env.DB.prepare('SELECT * FROM team_docs ORDER BY category, title COLLATE NOCASE').all();
-  const { results: emps } = await env.DB.prepare('SELECT id, name FROM team_employees WHERE active = 1 ORDER BY name COLLATE NOCASE').all();
+  const { results: allEmps } = await env.DB.prepare('SELECT id, name, role FROM team_employees WHERE active = 1 ORDER BY name COLLATE NOCASE').all();
   const { results: acks } = await env.DB.prepare('SELECT * FROM team_doc_acks').all();
   const body = `<h1>Documents</h1><p class="sub">Upload the handbook, policies and forms. Turn on “must sign” and every employee has to confirm they read it.</p>${adminTabs('docs')}
 <details class="card" ${docs.length ? '' : 'open'}><summary><h3>+ Upload a document</h3></summary>
 <form method="post" action="/admin/docs" enctype="multipart/form-data">
 <div class="grid2"><div><label>Title</label><input name="title" required maxlength="150" placeholder="e.g. Employee Handbook 2027"></div>
 <div><label>Category</label><select name="category">${DOC_CATEGORIES.map((c) => `<option>${c}</option>`).join('')}</select></div></div>
+<label>Who can see it</label><select name="visibility">${Object.entries(DOC_AUDIENCES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
 <label>File (PDF, Word, Excel, photo; up to 10 MB)</label><input type="file" name="file" required>
-<label class="check" style="margin-top:12px"><input type="checkbox" name="require_ack">Employees must sign that they read it</label>
+<label class="check" style="margin-top:12px"><input type="checkbox" name="require_ack">Everyone who can see it must sign that they read it</label>
 <button class="btn" style="margin-top:14px">Upload</button></form></details>
 ${docs.map((d) => {
+    const emps = allEmps.filter((e) => canSeeDoc(e.role, d.visibility)); // only people who can see it need to sign
     const signed = acks.filter((a) => a.doc_id === d.id);
-    const signedIds = new Set(signed.map((a) => a.employee_id));
+    const signedIds = new Set(signed.map((a) => a.employee_id).filter((id) => emps.some((e) => e.id === id)));
     const missing = emps.filter((e) => !signedIds.has(e.id));
-    return `<div class="card"><div class="row" style="justify-content:space-between"><div><span class="pill info">${esc(d.category)}</span>
+    return `<div class="card"><div class="row" style="justify-content:space-between"><div><span class="pill info">${esc(d.category)}</span> <span class="pill ${d.visibility === 'all' ? 'in' : 'warn'}">${DOC_AUDIENCES[d.visibility] || 'Everyone'}</span>
 <h3 style="margin-top:6px">${esc(d.title)}</h3><div class="muted">${esc(d.file_name)} · ${fmtSize(d.size)} · uploaded ${fmtLongDate(d.created_at)}</div></div>
 <div class="row"><a class="btn small alt" href="/docs/${d.id}" target="_blank" rel="noopener">Open</a>
+<form method="post" action="/admin/docs/${d.id}/visibility" class="row" style="gap:6px"><select name="visibility" style="width:auto;padding:6px 8px" onchange="this.form.submit()">${Object.entries(DOC_AUDIENCES).map(([k, v]) => `<option value="${k}" ${k === (d.visibility || 'all') ? 'selected' : ''}>${v}</option>`).join('')}</select></form>
 <form method="post" action="/admin/docs/${d.id}/delete" onsubmit="return confirm('Delete this document? Signatures for it are deleted too.')"><button class="btn small alt">Delete</button></form></div></div>
 ${d.require_ack ? `<details style="margin-top:12px"><summary><span class="pill ${missing.length ? 'warn' : 'in'}">${signedIds.size} of ${emps.length} signed</span> <span class="muted">tap for names</span></summary>
-<div class="muted" style="margin-top:8px">${signed.map((a) => `${esc((emps.find((e) => e.id === a.employee_id) || {}).name || 'Former employee')} ✓ ${fmtLongDate(a.acked_at)}`).join('<br>') || 'Nobody yet.'}
+<div class="muted" style="margin-top:8px">${signed.map((a) => `${esc((allEmps.find((e) => e.id === a.employee_id) || {}).name || 'Former employee')} ✓ ${fmtLongDate(a.acked_at)}`).join('<br>') || 'Nobody yet.'}
 ${missing.length ? `<br><br><b>Still need to sign:</b> ${missing.map((e) => esc(e.name)).join(', ')}` : ''}</div></details>` : ''}
 </div>`;
   }).join('') || '<p class="muted">No documents yet.</p>'}`;
@@ -777,6 +784,7 @@ async function uploadDoc(request, env, user) {
   const file = fd.get('file');
   const title = clean(fd.get('title'), 150);
   const category = DOC_CATEGORIES.includes(fd.get('category')) ? fd.get('category') : 'Other';
+  const visibility = DOC_AUDIENCES[fd.get('visibility')] ? fd.get('visibility') : 'all';
   if (!title) return redirect('/admin/docs', err('Enter a title.'));
   if (!file || typeof file === 'string' || !file.size) return redirect('/admin/docs', err('Pick a file.'));
   if (file.size > DOC_MAX_BYTES) return redirect('/admin/docs', err('File must be 10 MB or smaller.'));
@@ -788,8 +796,8 @@ async function uploadDoc(request, env, user) {
   const base64 = toBase64(await file.arrayBuffer());
   const fileId = crypto.randomUUID();
   const statements = [
-    env.DB.prepare('INSERT INTO team_docs (title, category, file_name, file_type, size, file_id, require_ack, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(title, category, name, type, file.size, fileId, fd.get('require_ack') ? 1 : 0, user.id, Date.now()),
+    env.DB.prepare('INSERT INTO team_docs (title, category, file_name, file_type, size, file_id, require_ack, visibility, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(title, category, name, type, file.size, fileId, fd.get('require_ack') ? 1 : 0, visibility, user.id, Date.now()),
   ];
   for (let i = 0, seq = 0; i < base64.length; i += CHUNK_CHARS, seq++) {
     statements.push(env.DB.prepare('INSERT INTO team_doc_chunks (file_id, seq, data) VALUES (?, ?, ?)').bind(fileId, seq, base64.slice(i, i + CHUNK_CHARS)));
@@ -807,6 +815,120 @@ async function deleteDoc(env, id) {
     env.DB.prepare('DELETE FROM team_docs WHERE id = ?').bind(id),
   ]);
   return redirect('/admin/docs', ok(`Deleted ${doc.title}.`));
+}
+
+// ── Applicants and bid requests ──
+// These come from the forms on linelite.net and live in the website's tables in the same database.
+const SUBMISSIONS = {
+  apply: {
+    table: 'applications',
+    file: 'linelite-applications.csv',
+    summary: (r) => [r.full_name, r.position, r.location],
+    skip: ['id', 'resume_file_type', 'resume_file_id', 'favorite', 'ip', 'user_agent', 'consent'],
+  },
+  bid: {
+    table: 'bid_requests',
+    file: 'linelite-bid-requests.csv',
+    summary: (r) => [r.company, r.contact_name, r.project_location],
+    skip: ['id', 'ip', 'user_agent', 'consent'],
+  },
+};
+const SUB_BOOLS = new Set(['willing_to_travel', 'work_authorized', 'consent']);
+const labelize = (k) => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const sqliteTime = (t) => (t ? new Date(String(t).replace(' ', 'T') + 'Z').getTime() : 0);
+
+async function loadSubmissions(env, kind, favOnly) {
+  try {
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM ${SUBMISSIONS[kind].table} ${favOnly ? 'WHERE favorite = 1' : ''} ORDER BY id DESC LIMIT 500`,
+    ).all();
+    return results;
+  } catch {
+    return []; // the website hasn't created the table yet
+  }
+}
+
+function submissionDetail(kind, r) {
+  return Object.keys(r).filter((k) => !SUBMISSIONS[kind].skip.includes(k) && r[k] !== null && r[k] !== '').map((k) => {
+    let v;
+    if (k === 'created_at') v = esc(fmtDateTime(sqliteTime(r[k])));
+    else if (SUB_BOOLS.has(k)) v = r[k] ? 'Yes' : 'No';
+    else if (k === 'email') v = `<a href="mailto:${esc(r[k])}">${esc(r[k])}</a>`;
+    else if (k === 'phone') v = `<a href="tel:${esc(String(r[k]).replace(/[^\d+]/g, ''))}">${esc(r[k])}</a>`;
+    else if (k === 'resume_file_name' && r.resume_file_id) v = `<a href="/admin/resume?id=${encodeURIComponent(r.resume_file_id)}">${esc(r[k])}</a>`;
+    else if (k === 'resume_url' && /^https?:\/\//i.test(r[k])) v = `<a href="${esc(r[k])}" target="_blank" rel="noopener noreferrer">${esc(r[k])}</a>`;
+    else v = esc(r[k]);
+    return `<div style="margin-top:8px"><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.5px">${esc(labelize(k))}</div><div style="white-space:pre-wrap;word-break:break-word">${v}</div></div>`;
+  }).join('');
+}
+
+function submissionCards(kind, rows) {
+  return rows.map((r) => {
+    const [title, sub1, sub2] = SUBMISSIONS[kind].summary(r);
+    const star = kind === 'apply'
+      ? `<form method="post" action="/admin/applicants/${r.id}/favorite"><input type="hidden" name="favorite" value="${r.favorite ? 0 : 1}">
+<button class="btn small alt" style="color:${r.favorite ? '#ffc53d' : 'var(--gray)'};font-size:18px;padding:4px 10px" title="${r.favorite ? 'Remove favorite' : 'Favorite'}">★</button></form>`
+      : '';
+    return `<details class="card"><summary class="row" style="justify-content:space-between;flex-wrap:nowrap">
+<div style="min-width:0"><b>${esc(title || '(no name)')}</b><div class="muted">${[sub1, sub2].filter(Boolean).map(esc).join(' · ')}</div>
+<div class="muted">${esc(fmtDateTime(sqliteTime(r.created_at)))}</div></div>
+<div class="row" style="flex-wrap:nowrap">${star}<span class="btn small alt">Open</span></div></summary>
+<div style="margin-top:6px;border-top:1px solid var(--line);padding-top:4px">${submissionDetail(kind, r)}</div></details>`;
+  }).join('');
+}
+
+async function adminApplicants(env, user, url) {
+  const favOnly = url.searchParams.get('fav') === '1';
+  const rows = await loadSubmissions(env, 'apply', favOnly);
+  const body = `<h1>Applicants</h1><p class="sub">Job applications from linelite.net. Tap one to see everything they sent and download their resume.</p>${adminTabs('applicants', user.role)}
+<div class="row" style="margin-bottom:14px"><a class="btn small ${favOnly ? '' : 'alt'}" href="/admin/applicants${favOnly ? '' : '?fav=1'}">★ Favorites only</a>
+<a class="btn small alt" href="/admin/applicants.csv${favOnly ? '?fav=1' : ''}">Download CSV</a></div>
+${submissionCards('apply', rows) || `<p class="muted">${favOnly ? 'No favorites yet. Tap the star on an applicant to add them.' : 'No applications yet.'}</p>`}`;
+  return layout({ title: 'Applicants', body, user, active: 'admin', flash: flashFrom(url), wide: true });
+}
+
+async function adminBids(env, user, url) {
+  const rows = await loadSubmissions(env, 'bid', false);
+  const body = `<h1>Bid requests</h1><p class="sub">Companies asking Line Lite to bid on work, from the form on linelite.net.</p>${adminTabs('bids', user.role)}
+<div class="row" style="margin-bottom:14px"><a class="btn small alt" href="/admin/bids.csv">Download CSV</a></div>
+${submissionCards('bid', rows) || '<p class="muted">No bid requests yet.</p>'}`;
+  return layout({ title: 'Bid requests', body, user, active: 'admin', flash: flashFrom(url), wide: true });
+}
+
+async function toggleFavorite(request, env, id) {
+  const data = await form(request);
+  await env.DB.prepare('UPDATE applications SET favorite = ? WHERE id = ?').bind(data.favorite === '1' ? 1 : 0, id).run();
+  return redirect('/admin/applicants', ok(data.favorite === '1' ? 'Added to favorites.' : 'Removed from favorites.'));
+}
+
+async function submissionsCsv(env, kind, url) {
+  const rows = await loadSubmissions(env, kind, kind === 'apply' && url.searchParams.get('fav') === '1');
+  const cols = rows.length ? Object.keys(rows[0]).filter((c) => !['ip', 'user_agent', 'resume_file_id', 'resume_file_type'].includes(c)) : [];
+  // A leading = + - @ would run as a formula in Excel, so those cells get a ' in front.
+  const cell = (v) => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+  const csv = [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\r\n');
+  return new Response(csv, {
+    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${SUBMISSIONS[kind].file}"`, 'cache-control': 'no-store' },
+  });
+}
+
+async function serveResume(env, url) {
+  const id = url.searchParams.get('id') || '';
+  const app = id ? await env.DB.prepare('SELECT resume_file_name, resume_file_type FROM applications WHERE resume_file_id = ?').bind(id).first() : null;
+  if (!app) return notFound();
+  const { results } = await env.DB.prepare('SELECT data FROM resume_chunks WHERE file_id = ? ORDER BY seq').bind(id).all();
+  const bin = atob(results.map((c) => c.data).join(''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  // Always a download, never opened in the portal: these files come from the public.
+  return new Response(bytes, {
+    headers: {
+      'content-type': app.resume_file_type || 'application/octet-stream',
+      'content-disposition': `attachment; filename="${String(app.resume_file_name).replace(/[^\w.() -]/g, '_')}"`,
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'private, no-store',
+    },
+  });
 }
 
 // ── Admin: company info + announcements ──
@@ -868,14 +990,31 @@ export default {
       if (path === '/info') return infoPage(env, user, url);
       if (path === '/docs') return docsPage(env, user, url);
       let m = path.match(/^\/docs\/(\d+)$/);
-      if (m && method !== 'POST') return serveDoc(env, Number(m[1]));
+      if (m && method !== 'POST') return serveDoc(env, user, Number(m[1]));
       m = path.match(/^\/docs\/(\d+)\/ack$/);
       if (m && method === 'POST') return ackDoc(request, env, user, Number(m[1]));
 
       // Admin pages
       if (path === '/admin' || path.startsWith('/admin/')) {
-        if (user.role !== 'admin') return redirect('/', err('That page is for admins.'));
+        if (user.role !== 'admin' && user.role !== 'manager') return redirect('/', err('That page is for admins.'));
+        // Pages managers can use too
         if (path === '/admin') return adminNow(env, user, url);
+        if (path === '/admin/applicants') return adminApplicants(env, user, url);
+        if (path === '/admin/applicants.csv') return submissionsCsv(env, 'apply', url);
+        if (path === '/admin/resume') return serveResume(env, url);
+        m = path.match(/^\/admin\/applicants\/(\d+)\/favorite$/);
+        if (m && method === 'POST') return toggleFavorite(request, env, Number(m[1]));
+        if (user.role !== 'admin') return redirect('/admin', err('That page is for admins.'));
+        // Admin-only pages
+        if (path === '/admin/bids') return adminBids(env, user, url);
+        if (path === '/admin/bids.csv') return submissionsCsv(env, 'bid', url);
+        m = path.match(/^\/admin\/docs\/(\d+)\/visibility$/);
+        if (m && method === 'POST') {
+          const data = await form(request);
+          const visibility = DOC_AUDIENCES[data.visibility] ? data.visibility : 'all';
+          await env.DB.prepare('UPDATE team_docs SET visibility = ? WHERE id = ?').bind(visibility, Number(m[1])).run();
+          return redirect('/admin/docs', ok(`Now visible to: ${DOC_AUDIENCES[visibility]}.`));
+        }
         if (path === '/admin/time') return adminTime(env, user, url);
         if (path === '/admin/time.csv') return adminTimeCsv(env, url);
         m = path.match(/^\/admin\/time\/(\d+)$/);

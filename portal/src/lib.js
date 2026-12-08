@@ -6,7 +6,22 @@ export const MAX_FAILED_LOGINS = 5;
 export const LOCK_MINUTES = 15;
 export const DOC_MAX_BYTES = 10 * 1024 * 1024;
 export const CHUNK_CHARS = 1500000; // D1 caps one value at 2 MB, so files are stored as base64 pieces
-export const DOC_CATEGORIES = ['Handbook', 'Policies', 'Safety', 'Forms', 'Benefits', 'Other'];
+export const DOC_CATEGORIES = ['Handbook', 'Policies', 'Safety', 'Training', 'Forms', 'Benefits', 'Other'];
+
+// ── Access levels ──
+// Field crew see the basics. Managers also see who's on the clock, applicants and manager docs.
+// Admins see and edit everything.
+export const ROLES = ['employee', 'manager', 'admin'];
+export const ROLE_LABELS = { employee: 'Field crew', manager: 'Manager', admin: 'Admin' };
+export const DOC_AUDIENCES = { all: 'Everyone', manager: 'Managers + admins', admin: 'Admins only' };
+export function docAudiencesFor(role) {
+  if (role === 'admin') return ['all', 'manager', 'admin'];
+  if (role === 'manager') return ['all', 'manager'];
+  return ['all'];
+}
+export const canSeeDoc = (role, visibility) => docAudiencesFor(role).includes(visibility || 'all');
+// For SQL: the audiences a role may see, as a fixed list (never user input).
+export const docAudienceSql = (role) => `(${docAudiencesFor(role).map((a) => `'${a}'`).join(', ')})`;
 
 // Every table starts with team_ so it can't collide with the website's tables in the same database.
 const SCHEMA = [
@@ -61,6 +76,7 @@ const SCHEMA = [
     size INTEGER NOT NULL,
     file_id TEXT NOT NULL,
     require_ack INTEGER NOT NULL DEFAULT 0,
+    visibility TEXT NOT NULL DEFAULT 'all',
     uploaded_by INTEGER,
     created_at INTEGER NOT NULL
   )`,
@@ -89,10 +105,18 @@ const SCHEMA = [
   )`,
 ];
 
+// Columns added after the portal first went live, so existing databases get them too.
+async function migrate(env) {
+  const { results } = await env.DB.prepare('PRAGMA table_info(team_docs)').all();
+  if (!results.some((c) => c.name === 'visibility')) {
+    await env.DB.prepare("ALTER TABLE team_docs ADD COLUMN visibility TEXT NOT NULL DEFAULT 'all'").run();
+  }
+}
+
 let schemaReady = null;
 export function ensureSchema(env) {
   if (!schemaReady) {
-    schemaReady = env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((err) => {
+    schemaReady = env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).then(() => migrate(env)).catch((err) => {
       schemaReady = null;
       throw err;
     });
