@@ -11,6 +11,7 @@ import {
   ROLES, ROLE_LABELS, DOC_AUDIENCES, canSeeDoc, docAudienceSql,
 } from './lib.js';
 import { layout, adminTabs } from './views.js';
+import { FORMS, formsPage, formPage, submitForm, reportPage, reportPdf, reportPhoto, adminReports, retryDropbox, dropboxConnect, dropboxCallback } from './reports.js';
 
 const COOKIE = 'tl_session';
 const CABLE_LEDGER_URL = 'https://app.cableledger.com';
@@ -369,7 +370,9 @@ ${d.require_ack ? (d.acked_at
 <button class="btn small" style="margin-top:10px">Sign</button></form>`) : ''}
 </div>`).join('')}`;
   }).join('');
-  const body = `<h1>Documents</h1><p class="sub">The handbook, policies, safety and forms.</p>${groups || '<p class="muted">No documents yet.</p>'}`;
+  const forms = `<a href="/forms" class="card" style="display:block;text-decoration:none;color:#fff;border-color:rgba(232,0,111,.45)">
+<div class="row" style="justify-content:space-between"><div><h3>Fill out a form</h3><div class="muted">${Object.values(FORMS).map((f) => f.title).join(' · ')}</div></div><span class="btn small">Open</span></div></a>`;
+  const body = `<h1>Documents</h1><p class="sub">The handbook, policies, safety, training and forms.</p>${forms}${groups || '<p class="muted">No documents yet.</p>'}`;
   return layout({ title: 'Documents', body, user, active: 'docs', flash: flashFrom(url) });
 }
 
@@ -951,7 +954,7 @@ ${posts.map((p) => `<div class="card"><div class="row" style="justify-content:sp
 
 // ── Router ──
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = request.method;
@@ -984,12 +987,22 @@ export default {
       if (!user) return method === 'GET' ? redirect('/login') : new Response('Logged out', { status: 401 });
 
       // Employee pages
+      let m;
       if (path === '/') return homePage(env, user, url);
       if (path === '/clock' && method === 'POST') return handleClock(request, env, user);
       if (path === '/hours') return hoursPage(env, user, url);
       if (path === '/info') return infoPage(env, user, url);
       if (path === '/docs') return docsPage(env, user, url);
-      let m = path.match(/^\/docs\/(\d+)$/);
+      if (path === '/forms') return formsPage(env, user, url);
+      m = path.match(/^\/forms\/(incident|hr)$/);
+      if (m) return method === 'POST' ? submitForm(request, env, ctx, user, m[1]) : formPage(user, m[1], url);
+      m = path.match(/^\/reports\/(\d+)$/);
+      if (m) return reportPage(env, user, url, Number(m[1]));
+      m = path.match(/^\/reports\/(\d+)\/pdf$/);
+      if (m) return reportPdf(env, user, Number(m[1]));
+      m = path.match(/^\/reports\/(\d+)\/photo\/(\d+)$/);
+      if (m) return reportPhoto(env, user, Number(m[1]), Number(m[2]));
+      m = path.match(/^\/docs\/(\d+)$/);
       if (m && method !== 'POST') return serveDoc(env, user, Number(m[1]));
       m = path.match(/^\/docs\/(\d+)\/ack$/);
       if (m && method === 'POST') return ackDoc(request, env, user, Number(m[1]));
@@ -1004,10 +1017,15 @@ export default {
         if (path === '/admin/resume') return serveResume(env, url);
         m = path.match(/^\/admin\/applicants\/(\d+)\/favorite$/);
         if (m && method === 'POST') return toggleFavorite(request, env, Number(m[1]));
+        if (path === '/admin/reports') return adminReports(env, user, url);
+        m = path.match(/^\/admin\/reports\/(\d+)\/dropbox$/);
+        if (m && method === 'POST') return retryDropbox(env, user, Number(m[1]));
         if (user.role !== 'admin') return redirect('/admin', err('That page is for admins.'));
         // Admin-only pages
         if (path === '/admin/bids') return adminBids(env, user, url);
         if (path === '/admin/bids.csv') return submissionsCsv(env, 'bid', url);
+        if (path === '/admin/dropbox/connect') return dropboxConnect(env, url);
+        if (path === '/admin/dropbox/callback') return dropboxCallback(env, url);
         m = path.match(/^\/admin\/docs\/(\d+)\/visibility$/);
         if (m && method === 'POST') {
           const data = await form(request);

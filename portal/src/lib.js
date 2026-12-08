@@ -99,6 +99,26 @@ const SCHEMA = [
     author_id INTEGER,
     created_at INTEGER NOT NULL
   )`,
+  // Incident and HR reports filled out in the portal (see reports.js). Photos are stored like docs, in team_doc_chunks.
+  `CREATE TABLE IF NOT EXISTS team_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    employee_id INTEGER NOT NULL,
+    employee_name TEXT NOT NULL,
+    data_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    dropbox_path TEXT,
+    dropbox_error TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS team_report_files (
+    report_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    file_name TEXT NOT NULL,
+    file_type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    file_id TEXT NOT NULL,
+    PRIMARY KEY (report_id, seq)
+  )`,
   `CREATE TABLE IF NOT EXISTS team_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
