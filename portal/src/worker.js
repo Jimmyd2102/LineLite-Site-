@@ -362,7 +362,7 @@ async function docsPage(env, user, url) {
     if (!list.length) return '';
     return `<h2>${cat}</h2>${list.map((d) => `<div class="card">
 <div class="row" style="justify-content:space-between"><div><h3>${esc(d.title)}</h3>${user.role !== 'employee' && d.visibility !== 'all' ? `<span class="pill info">${DOC_AUDIENCES[d.visibility]}</span>` : ''}<div class="muted">${esc(d.file_name)} · ${fmtSize(d.size)} · ${fmtLongDate(d.created_at)}</div></div>
-<a class="btn small alt" href="/docs/${d.id}" target="_blank" rel="noopener">Open</a></div>
+<a class="btn small alt" href="${openHref(d)}" target="_blank" rel="noopener">Open</a></div>
 ${d.require_ack ? (d.acked_at
     ? `<div style="margin-top:10px"><span class="pill in">Signed ${fmtLongDate(d.acked_at)}</span></div>`
     : `<form method="post" action="/docs/${d.id}/ack" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
@@ -374,6 +374,37 @@ ${d.require_ack ? (d.acked_at
 <div class="row" style="justify-content:space-between"><div><h3>Fill out a form</h3><div class="muted">${Object.values(FORMS).map((f) => f.title).join(' · ')}</div></div><span class="btn small">Open</span></div></a>`;
   const body = `<h1>Documents</h1><p class="sub">The handbook, policies, safety, training and forms.</p>${forms}${groups || '<p class="muted">No documents yet.</p>'}`;
   return layout({ title: 'Documents', body, user, active: 'docs', flash: flashFrom(url) });
+}
+
+// Word files can't be shown by the browser itself, so they open in a viewer page that draws them on screen.
+const WORD_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const openHref = (d) => (d.file_type === WORD_TYPE ? `/docs/${d.id}/view` : `/docs/${d.id}`);
+
+async function viewDoc(env, user, id) {
+  const doc = await env.DB.prepare('SELECT id, title, file_name, file_type, visibility FROM team_docs WHERE id = ?').bind(id).first();
+  if (!doc || !canSeeDoc(user.role, doc.visibility)) return notFound();
+  if (doc.file_type !== WORD_TYPE) return redirect(`/docs/${id}`);
+  const head = `<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx-preview@0.3.5/dist/docx-preview.min.js"></script>
+<style>#doc{background:#fff;color:#000;border-radius:10px;overflow:auto}#doc .docx-wrapper{background:#e9e9ef;padding:16px}#doc .docx-wrapper>section.docx{box-shadow:0 2px 10px rgba(0,0,0,.2);margin-bottom:16px}
+@media(max-width:820px){#doc .docx-wrapper{padding:6px}}</style>`;
+  const body = `<p><a href="/docs">← Documents</a></p><div class="row" style="justify-content:space-between;margin-bottom:12px"><h1>${esc(doc.title)}</h1>
+<a class="btn small alt" href="/docs/${doc.id}">Download</a></div>
+<div id="doc"><p style="padding:20px;color:#555">Loading…</p></div>
+<script>
+(async () => {
+  const box = document.getElementById('doc');
+  try {
+    const res = await fetch('/docs/${doc.id}', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('load');
+    box.innerHTML = '';
+    await docx.renderAsync(await res.blob(), box, null, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: true });
+  } catch (e) {
+    box.innerHTML = '<p style="padding:20px;color:#555">This file can’t be shown here. Use Download to open it.</p>';
+  }
+})();
+</script>`;
+  return layout({ title: doc.title, body, user, active: 'docs', wide: true, head });
 }
 
 async function serveDoc(env, user, id) {
@@ -763,7 +794,7 @@ ${docs.map((d) => {
     const missing = emps.filter((e) => !signedIds.has(e.id));
     return `<div class="card"><div class="row" style="justify-content:space-between"><div><span class="pill info">${esc(d.category)}</span> <span class="pill ${d.visibility === 'all' ? 'in' : 'warn'}">${DOC_AUDIENCES[d.visibility] || 'Everyone'}</span>
 <h3 style="margin-top:6px">${esc(d.title)}</h3><div class="muted">${esc(d.file_name)} · ${fmtSize(d.size)} · uploaded ${fmtLongDate(d.created_at)}</div></div>
-<div class="row"><a class="btn small alt" href="/docs/${d.id}" target="_blank" rel="noopener">Open</a>
+<div class="row"><a class="btn small alt" href="${openHref(d)}" target="_blank" rel="noopener">Open</a>
 <form method="post" action="/admin/docs/${d.id}/visibility" class="row" style="gap:6px"><select name="visibility" style="width:auto;padding:6px 8px" onchange="this.form.submit()">${Object.entries(DOC_AUDIENCES).map(([k, v]) => `<option value="${k}" ${k === (d.visibility || 'all') ? 'selected' : ''}>${v}</option>`).join('')}</select></form>
 <form method="post" action="/admin/docs/${d.id}/delete" onsubmit="return confirm('Delete this document? Signatures for it are deleted too.')"><button class="btn small alt">Delete</button></form></div></div>
 ${d.require_ack ? `<details style="margin-top:12px"><summary><span class="pill ${missing.length ? 'warn' : 'in'}">${signedIds.size} of ${emps.length} signed</span> <span class="muted">tap for names</span></summary>
@@ -1004,6 +1035,8 @@ export default {
       if (m) return reportPhoto(env, user, Number(m[1]), Number(m[2]));
       m = path.match(/^\/docs\/(\d+)$/);
       if (m && method !== 'POST') return serveDoc(env, user, Number(m[1]));
+      m = path.match(/^\/docs\/(\d+)\/view$/);
+      if (m) return viewDoc(env, user, Number(m[1]));
       m = path.match(/^\/docs\/(\d+)\/ack$/);
       if (m && method === 'POST') return ackDoc(request, env, user, Number(m[1]));
 
