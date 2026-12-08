@@ -16,6 +16,7 @@ public/                 The website (plain HTML/CSS/JS, served as static files)
   img/                  Photos + logo (already compressed for the web)
 src/worker.js           Saves form submissions to D1, admin page, old-URL redirects
 wrangler.jsonc          Cloudflare config (Worker name, D1 binding)
+portal/                 Employee portal at team.linelite.net (separate Worker, see portal/README.md)
 ```
 
 ## Where submissions go

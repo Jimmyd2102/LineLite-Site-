@@ -1,0 +1,21 @@
+{
+  // The employee portal at team.linelite.net. A separate Worker from the website, sharing its D1 database.
+  "name": "linelite-team",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-10-01",
+  "workers_dev": false,
+  // Cloudflare creates the DNS record for team.linelite.net on the first deploy.
+  "routes": [{ "pattern": "team.linelite.net", "custom_domain": true }],
+  // Logo and icons. Every other path runs the Worker.
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "linelite-forms",
+      "database_id": "98540441-0b8c-4462-89f7-be1c4752fd1c"
+    }
+  ],
+  // Keep the ADMIN_PASSWORD secret added in the Cloudflare dashboard when deploying from GitHub.
+  "keep_vars": true,
+  "observability": { "enabled": true }
+}
