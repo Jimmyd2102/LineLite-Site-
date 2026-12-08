@@ -12,6 +12,15 @@ import {
 import { layout, adminTabs } from './views.js';
 
 const COOKIE = 'tl_session';
+const CABLE_LEDGER_URL = 'https://app.cableledger.com';
+
+// Big link card to Cable Ledger, where crews do their daily production reports.
+function cableLedgerCard(note) {
+  return `<a href="${CABLE_LEDGER_URL}" target="_blank" rel="noopener" class="card" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:#fff;border-color:rgba(103,173,126,.45)">
+<img src="/cable-ledger.png" alt="" width="52" height="52" style="border-radius:12px;flex:none">
+<div style="flex:1;min-width:0"><h3>Cable Ledger</h3><div class="muted">${note}</div></div>
+<span class="btn small" style="background:#67ad7e">Open \u2192</span></a>`;
+}
 const LONG_SHIFT_MS = 14 * 3600000; // flag shifts left open longer than this
 const DOC_TYPES = {
   pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -252,6 +261,7 @@ ${needAck.n ? `<a href="/docs" class="flash err" style="display:block;text-decor
   </form>
   <p class="muted" style="margin-top:10px">Your location is saved when you clock in and out.</p>
 </div>
+${cableLedgerCard(open ? 'You\u2019re on the clock. Start or update today\u2019s daily report.' : 'Daily reports, prints and mapping.')}
 <div class="grid2">
   <div class="card"><div class="muted">Today</div><div class="cond" style="font-size:30px;font-weight:800">${fmtDuration(today)}</div></div>
   <div class="card"><div class="muted">This week</div><div class="cond" style="font-size:30px;font-weight:800">${fmtDuration(total)}</div></div>
@@ -331,6 +341,7 @@ async function infoPage(env, user, url) {
   ).all();
   const body = `<h1>Company info</h1><p class="sub">Contacts, policies and news from the office.</p>
 <div class="card prose">${info ? richText(info) : '<p class="muted">Nothing here yet.</p>'}</div>
+${cableLedgerCard('Daily production reports, prints and mapping.')}
 <h2>Announcements</h2>
 ${posts.map((p) => `<div class="card"><h3>${esc(p.title)}</h3><div class="muted">${fmtLongDate(p.created_at)}${p.author ? ` · ${esc(p.author)}` : ''}</div><div class="prose" style="margin-top:8px">${richText(p.body)}</div></div>`).join('') || '<p class="muted">No announcements yet.</p>'}`;
   return layout({ title: 'Company info', body, user, active: 'info', flash: flashFrom(url) });
