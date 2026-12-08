@@ -32,6 +32,7 @@ textarea{min-height:120px;resize:vertical}
 input[type=checkbox]{width:auto;margin-right:8px;transform:scale(1.2)}
 .check{display:flex;align-items:center;color:#fff;font-weight:500}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--pink);color:#fff;border:0;border-radius:8px;padding:12px 18px;font:700 16px 'Barlow',sans-serif;cursor:pointer;text-decoration:none}
+.btn{white-space:nowrap}
 .btn.alt{background:transparent;border:1px solid rgba(255,255,255,.25)}
 .btn.small{padding:7px 12px;font-size:14px}
 .btn.block{width:100%}

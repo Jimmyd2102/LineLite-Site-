@@ -10,7 +10,7 @@ The employee portal. It's a separate Cloudflare Worker (`linelite-team`) from th
 - **Company**: company info (contacts, pay day, policies) and announcements.
 - **Docs**: the handbook, policies, safety and forms. Documents marked "must sign" ask each employee to confirm they read them, and the date is recorded.
 
-Tip: on a phone, open team.linelite.net, then use **Share → Add to Home Screen** so it works like an app.
+Add to home screen: team.linelite.net/install has step-by-step instructions for iPhone and Android, and the clock screen shows a reminder until it's installed. The home screen icon is the Line Lite logo.
 
 ## What admins can do (Admin tab)
 
@@ -30,7 +30,7 @@ Tip: on a phone, open team.linelite.net, then use **Share → Add to Home Screen
 2. **Add the setup password:** `linelite-team` → Settings → Variables and Secrets → Add → type **Secret**, name `ADMIN_PASSWORD`. Using the same password as the website admin is fine.
 3. **Deploy.** The first deploy creates `team.linelite.net` automatically (DNS + certificate), since linelite.net is already on Cloudflare. Google Workspace email isn't touched.
 4. **Create your admin account:** go to https://team.linelite.net. It sends you to the one-time setup page. Enter the `ADMIN_PASSWORD`, your name, phone, and a PIN. After that the setup page is gone for good.
-5. **Add employees** under Admin → Employees and give each person their PIN.
+5. **Add employees** under Admin → Employees. Right after you add someone (or reset their PIN), an invite appears with their PIN in it. Tap **Text invite** to open a text to them with the message filled in, or **Copy message** to paste it anywhere. The invite links to team.linelite.net/install, which shows iPhone and Android steps for adding the app to their home screen.
 
 ## Running it locally
 

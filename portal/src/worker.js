@@ -239,6 +239,9 @@ async function homePage(env, user, url) {
   const body = `
 <h1>Hey ${esc(user.name.split(' ')[0])}</h1><p class="sub">${fmtDay(localDate(now))}</p>
 ${needAck.n ? `<a href="/docs" class="flash err" style="display:block;text-decoration:none">You have ${needAck.n} document${needAck.n === 1 ? '' : 's'} to read and sign. Tap to open.</a>` : ''}
+<div class="card" id="a2hs" style="display:none;border-color:var(--cyan)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+<div><b>Put Line Lite on your home screen</b><div class="muted">Opens like an app with the company logo.</div></div>
+<div class="row" style="flex-wrap:nowrap"><a class="btn small" href="/install">Show me</a><button type="button" class="linkbtn" id="a2hs-x" aria-label="Dismiss" style="font-size:22px;color:var(--gray)">×</button></div></div></div>
 <div class="card" style="text-align:center;padding:26px 18px">
   ${status}
   <form method="post" action="/clock" id="clockform" style="margin-top:22px">
@@ -261,6 +264,12 @@ ${post ? `<h2>Latest from the office</h2><a href="/info" class="card" style="dis
     const since = Number(t.dataset.since);
     const tick = () => { const m = Math.max(0, Math.floor((Date.now() - since) / 60000)); t.textContent = Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
     setInterval(tick, 15000);
+  }
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let hidden = false; try { hidden = localStorage.getItem('a2hs-hide') === '1'; } catch {}
+  if (!standalone && !hidden && /iPhone|iPad|iPod|Android/.test(navigator.userAgent)) {
+    document.getElementById('a2hs').style.display = 'block';
+    document.getElementById('a2hs-x').onclick = () => { document.getElementById('a2hs').style.display = 'none'; try { localStorage.setItem('a2hs-hide', '1'); } catch {} };
   }
   const f = document.getElementById('clockform');
   f.addEventListener('submit', (e) => {
@@ -592,8 +601,69 @@ async function savePunch(request, env, user) {
   return redirect(target, ok(before ? 'Shift updated.' : 'Shift added.'));
 }
 
+// ── Add to home screen guide (public, so the invite link works before they log in) ──
+function installPage(user) {
+  const body = `<h1>Put Line Lite on your phone</h1>
+<p class="sub">Add the team app to your home screen. It opens like a regular app with the Line Lite logo.</p>
+<div class="card" id="ios"><h3>iPhone (Safari)</h3><ol style="margin:10px 0 0 20px;line-height:1.9">
+<li>Open <b>team.linelite.net</b> in <b>Safari</b> (not Chrome or Facebook).</li>
+<li>Tap the <b>Share</b> button: the square with the arrow pointing up, at the bottom of the screen.</li>
+<li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+<li>Tap <b>Add</b> in the top right corner.</li></ol></div>
+<div class="card" id="android"><h3>Android (Chrome)</h3><ol style="margin:10px 0 0 20px;line-height:1.9">
+<li>Open <b>team.linelite.net</b> in <b>Chrome</b>.</li>
+<li>Tap the <b>⋮</b> menu in the top right corner.</li>
+<li>Tap <b>Add to Home screen</b> (or <b>Install app</b>).</li>
+<li>Tap <b>Install</b> or <b>Add</b>.</li></ol>
+<button class="btn block" id="installbtn" style="display:none;margin-top:14px">Install Line Lite now</button></div>
+<div class="card"><h3>Then log in</h3><p class="muted" style="margin-top:6px">Open the Line Lite app from your home screen and log in with your phone number and the PIN the office gave you. You stay logged in for 30 days.</p>
+<a class="btn block" style="margin-top:14px" href="${user ? '/' : '/login'}">${user ? 'Go to the clock' : 'Log in'}</a></div>
+<script>
+(() => {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  if (ios) document.getElementById('ios').after(document.getElementById('android'));
+  if (android) document.getElementById('android').parentNode.insertBefore(document.getElementById('android'), document.getElementById('ios'));
+  let prompt;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); prompt = e;
+    const b = document.getElementById('installbtn'); b.style.display = 'flex';
+    b.onclick = async () => { prompt.prompt(); await prompt.userChoice; b.style.display = 'none'; };
+  });
+})();
+</script>`;
+  return layout({ title: 'Add to home screen', body, user, active: '' });
+}
+
+// Text message invite. The PIN is only included right after it's set, since PINs aren't stored readable.
+function inviteText(origin, name, phone, pin) {
+  return `Hi ${name.split(' ')[0]}, you're set up on the Line Lite team app. Use it to clock in and out, check your hours, and read the handbook and company docs.
+
+1. Open ${origin}/install and add it to your home screen.
+2. Log in with your phone number ${formatPhone(phone)}${pin ? ` and PIN ${pin}` : ' and the PIN the office gave you'}.`;
+}
+
+function inviteCard(origin, emp, pin) {
+  const text = inviteText(origin, emp.name, emp.phone, pin);
+  return `<div class="card" style="border-color:var(--cyan)"><h3>Send ${esc(emp.name.split(' ')[0])} their invite</h3>
+<p class="muted" style="margin:4px 0 10px">${pin ? 'This message includes their PIN. Once you leave this page, the PIN can’t be shown again (you can reset it).' : 'This message doesn’t include a PIN. Reset their PIN to send one.'}</p>
+<textarea readonly style="min-height:150px" class="invite-text">${esc(text)}</textarea>
+<div class="row" style="margin-top:10px"><a class="btn" href="sms:+1${emp.phone}?&body=${encodeURIComponent(text)}">Text invite</a>
+<button type="button" class="btn alt copy-invite">Copy message</button></div></div>`;
+}
+
+const COPY_SCRIPT = `<script>
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('.copy-invite'); if (!b) return;
+  const t = b.closest('.card').querySelector('.invite-text');
+  try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }
+  b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy message'), 2000);
+});
+</script>`;
+
 // ── Admin: employees ──
-async function adminPeople(env, user, url) {
+async function adminPeople(env, user, url, invite = null) {
   const { results: emps } = await env.DB.prepare('SELECT * FROM team_employees ORDER BY active DESC, name COLLATE NOCASE').all();
   const field = (e) => `
 <div class="grid2"><div><label>Name</label><input name="name" required maxlength="100" value="${esc(e.name || '')}"></div>
@@ -602,15 +672,18 @@ async function adminPeople(env, user, url) {
 <div><label>${e.id ? 'New PIN (leave blank to keep)' : 'PIN (4–8 digits)'}</label><input name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" ${e.id ? '' : 'required'} autocomplete="off"></div>
 <div><label>Access</label><select name="role"><option value="employee">Employee</option><option value="admin" ${e.role === 'admin' ? 'selected' : ''}>Admin (sees timesheets, edits everything)</option></select></div>
 ${e.id ? `<div><label>Status</label><select name="active"><option value="1">Active</option><option value="0" ${e.active ? '' : 'selected'}>Inactive (can’t log in)</option></select></div>` : ''}</div>`;
-  const body = `<h1>Employees</h1><p class="sub">Give each person their PIN in person or by text. They log in with phone + PIN.</p>${adminTabs('people')}
-<details class="card" ${emps.length <= 1 ? 'open' : ''}><summary><h3>+ Add an employee</h3></summary>
+  const origin = url.origin;
+  const body = `<h1>Employees</h1><p class="sub">Add someone, then text them their invite. They log in with phone + PIN.</p>${adminTabs('people')}
+${invite ? inviteCard(origin, invite.emp, invite.pin) : ''}
+<details class="card" ${emps.length <= 1 && !invite ? 'open' : ''}><summary><h3>+ Add an employee</h3></summary>
 <form method="post" action="/admin/people">${field({})}<button class="btn" style="margin-top:14px">Add employee</button></form></details>
 ${emps.map((e) => `<details class="card"><summary class="row" style="justify-content:space-between">
 <div><b>${esc(e.name)}</b> ${e.role === 'admin' ? '<span class="pill info">admin</span>' : ''} ${e.active ? '' : '<span class="pill out">inactive</span>'}${e.locked_until > Date.now() ? ' <span class="pill warn">locked out</span>' : ''}
 <div class="muted">${esc(e.title || '')}${e.title ? ' · ' : ''}${formatPhone(e.phone)}</div></div><span class="btn small alt">Edit</span></summary>
 <form method="post" action="/admin/people"><input type="hidden" name="id" value="${e.id}">${field(e)}
-<button class="btn" style="margin-top:14px">Save</button></form></details>`).join('')}`;
-  return layout({ title: 'Employees', body, user, active: 'admin', flash: flashFrom(url), wide: true });
+<button class="btn" style="margin-top:14px">Save</button></form>
+${e.active ? `<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:6px">${inviteCard(origin, e, null).replace('class="card" style="border-color:var(--cyan)"', 'style="padding-top:10px"')}</div>` : ''}</details>`).join('')}${COPY_SCRIPT}`;
+  return layout({ title: 'Employees', body, user, active: 'admin', flash: invite ? invite.flash : flashFrom(url), wide: true });
 }
 
 async function savePerson(request, env, user) {
@@ -642,12 +715,13 @@ async function savePerson(request, env, user) {
     // A new PIN or deactivation logs them out everywhere
     if (pin || !active) statements.push(env.DB.prepare('DELETE FROM team_sessions WHERE employee_id = ?').bind(id));
     await env.DB.batch(statements);
-    return redirect('/admin/people', ok(`Saved ${name}.${pin ? ' New PIN is set.' : ''}`));
+    if (pin) return adminPeople(env, user, new URL(request.url), { emp: { name, phone }, pin, flash: ok(`Saved ${name}. New PIN is set. Send it to them below.`) });
+    return redirect('/admin/people', ok(`Saved ${name}.`));
   }
   const salt = randomHex(16);
   await env.DB.prepare('INSERT INTO team_employees (name, title, phone, role, pin_hash, pin_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(name, title, phone, role, await hashPin(pin, salt), salt, Date.now()).run();
-  return redirect('/admin/people', ok(`Added ${name}. They can log in at team.linelite.net with ${formatPhone(phone)} and their PIN.`));
+  return adminPeople(env, user, new URL(request.url), { emp: { name, phone }, pin, flash: ok(`Added ${name}. Now send them their invite.`) });
 }
 
 // ── Admin: documents ──
@@ -771,6 +845,7 @@ export default {
         return loginPage(flashFrom(url));
       }
       if (path === '/logout' && method === 'POST') return handleLogout(request, env);
+      if (path === '/install') return installPage(await currentUser(request, env));
 
       const user = await currentUser(request, env);
       if (!user) return method === 'GET' ? redirect('/login') : new Response('Logged out', { status: 401 });
