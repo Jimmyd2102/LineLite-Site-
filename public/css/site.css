@@ -653,9 +653,21 @@
     padding-top: 20px;
     border-top: 1px solid rgba(255,255,255,0.1);
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    gap: 20px;
   }
+
+  .testimonial-logo {
+    flex: 0 0 auto;
+    background: #fff;
+    padding: 8px 10px;
+    border-radius: 2px;
+    line-height: 0;
+  }
+
+  .testimonial-logo img { width: 130px; height: auto; display: block; }
+
+  .testimonial-name { display: flex; flex-direction: column; gap: 4px; }
 
   .testimonial-org {
     font-family: 'Barlow Condensed', sans-serif;
