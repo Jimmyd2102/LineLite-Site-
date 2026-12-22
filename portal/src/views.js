@@ -128,6 +128,7 @@ export function adminTabs(active, role = 'admin') {
       ['info', '/admin/info', 'Company info'],
       ['applicants', '/admin/applicants', 'Applicants'],
       ['bids', '/admin/bids', 'Bid requests'],
+      ['subs', '/admin/subs', 'Subcontractors'],
       ['reports', '/admin/reports', 'Reports'],
     ];
   return `<div class="tabs">${tabs.map(([k, href, label]) => `<a href="${href}" class="${k === active ? 'on' : ''}">${label}</a>`).join('')}</div>`;

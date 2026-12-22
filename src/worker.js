@@ -2,6 +2,7 @@
 // - Serves the static site from /public (Cloudflare static assets)
 // - POST /api/apply  -> saves a job application to D1
 // - POST /api/bid    -> saves a client bid request to D1
+// - POST /api/subcontractor -> saves a subcontractor sign-up to D1
 // - GET  /admin      -> password-protected list of submissions (+ CSV export, resume downloads, favorite applicants)
 // - Optional: emails a notification for each submission if RESEND_API_KEY is set
 
@@ -42,6 +43,39 @@ const SCHEMA = [
     prints_ready TEXT,
     crews_needed TEXT,
     details TEXT,
+    referral TEXT,
+    consent INTEGER NOT NULL DEFAULT 0,
+    ip TEXT,
+    user_agent TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS subcontractors (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    company TEXT NOT NULL,
+    company_website TEXT,
+    contact_name TEXT NOT NULL,
+    title TEXT,
+    email TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    home_base TEXT NOT NULL,
+    years_in_business INTEGER,
+    work_types TEXT,
+    states_worked TEXT,
+    travel TEXT,
+    availability TEXT,
+    crews_total INTEGER,
+    crews_aerial INTEGER,
+    crews_underground INTEGER,
+    crews_splicing INTEGER,
+    equipment TEXT,
+    equipment_details TEXT,
+    insurance_status TEXT,
+    insurance_expires TEXT,
+    coverages TEXT,
+    liability_limits TEXT,
+    certifications TEXT,
+    recent_work TEXT,
+    notes TEXT,
     referral TEXT,
     consent INTEGER NOT NULL DEFAULT 0,
     ip TEXT,
@@ -101,11 +135,25 @@ const FORMS = {
     list: ['work_types'],
     title: (d) => `New bid request: ${d.company} (${d.project_location || 'location n/a'})`,
   },
+  sub: {
+    table: 'subcontractors',
+    label: 'Subcontractor sign-up',
+    trap: 'fax_ext', // not "website": browsers could autofill that on a form that asks for one
+    required: ['company', 'contact_name', 'email', 'phone', 'home_base', 'states_worked', 'crews_total', 'insurance_status'],
+    mustBeTrue: { consent: 'Please check the consent box.' },
+    text: ['company', 'company_website', 'contact_name', 'title', 'email', 'phone', 'home_base', 'states_worked', 'travel', 'availability', 'equipment_details', 'insurance_status', 'insurance_expires', 'liability_limits', 'certifications', 'recent_work', 'notes', 'referral'],
+    number: ['years_in_business', 'crews_total', 'crews_aerial', 'crews_underground', 'crews_splicing'],
+    bool: ['consent'],
+    list: ['work_types', 'equipment', 'coverages'],
+    title: (d) => `New subcontractor: ${d.company} (${d.home_base}, ${d.crews_total} ${d.crews_total === 1 ? 'crew' : 'crews'})`,
+  },
 };
 
 const FIELD_NAMES = {
   full_name: 'name', contact_name: 'name', email: 'email', phone: 'phone', location: 'city & state',
   position: 'position', company: 'company name', project_location: 'project location', details: 'project details',
+  home_base: 'home base', states_worked: 'states', crews_total: 'total crews', insurance_status: 'insurance status',
+  years_in_business: 'years in business', crews_aerial: 'aerial crews', crews_underground: 'underground crews', crews_splicing: 'splicing crews',
 };
 
 let schemaReady = null;
@@ -192,12 +240,17 @@ async function handleSubmit(kind, request, env, ctx) {
   if (!data || typeof data !== 'object') return json({ ok: false, error: 'Invalid form data' }, 400);
 
   // Bots: filled the hidden field, or submitted faster than a human could
-  if (clean(data.website) || (typeof data._elapsed_ms === 'number' && data._elapsed_ms < 2500)) {
+  if (clean(data[cfg.trap || 'website']) || (typeof data._elapsed_ms === 'number' && data._elapsed_ms < 2500)) {
     return json({ ok: true });
   }
 
   const row = {};
   for (const f of cfg.text) row[f] = clean(data[f]);
+  for (const f of cfg.number || []) {
+    const v = clean(data[f], 10);
+    if (v && !/^\d{1,3}$/.test(v)) return json({ ok: false, error: `Please enter a whole number for ${FIELD_NAMES[f] || f}` }, 400);
+    row[f] = v ? Number(v) : null;
+  }
   for (const f of cfg.bool) row[f] = data[f] === true || data[f] === 'on' || data[f] === 'true' ? 1 : 0;
   for (const f of cfg.list) {
     const arr = Array.isArray(data[f]) ? data[f] : data[f] ? [data[f]] : [];
@@ -205,7 +258,7 @@ async function handleSubmit(kind, request, env, ctx) {
   }
 
   for (const f of cfg.required) {
-    if (!row[f]) return json({ ok: false, error: `Please fill in your ${FIELD_NAMES[f] || f}` }, 400);
+    if (!row[f] && row[f] !== 0) return json({ ok: false, error: `Please fill in your ${FIELD_NAMES[f] || f}` }, 400);
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) {
     return json({ ok: false, error: 'Please enter a valid email address' }, 400);
@@ -213,8 +266,14 @@ async function handleSubmit(kind, request, env, ctx) {
   for (const [f, msg] of Object.entries(cfg.mustBeTrue)) {
     if (!row[f]) return json({ ok: false, error: msg }, 400);
   }
-  if (kind === 'bid' && !row.work_types) {
+  if ((kind === 'bid' || kind === 'sub') && !row.work_types) {
     return json({ ok: false, error: 'Please pick at least one type of work' }, 400);
+  }
+
+  if (kind === 'sub') {
+    const link = normalizeUrl(row.company_website);
+    if (link === null) return json({ ok: false, error: 'Please check your website address, or leave it blank' }, 400);
+    row.company_website = link;
   }
 
   let resume = null;
@@ -268,7 +327,7 @@ async function sendNotification(env, cfg, row, request, resume) {
   const skip = new Set(['ip', 'user_agent', 'id', 'resume_file_type', 'resume_file_id']);
   const lines = Object.entries(row)
     .filter(([k]) => !skip.has(k))
-    .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top;white-space:nowrap">${esc(labelize(k))}</td><td style="padding:4px 0">${esc(v === 1 ? 'Yes' : v === 0 ? 'No' : v).replace(/\n/g, '<br>')}</td></tr>`)
+    .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#666;vertical-align:top;white-space:nowrap">${esc(labelize(k))}</td><td style="padding:4px 0">${esc(BOOL_FIELDS.has(k) ? (v ? 'Yes' : 'No') : v).replace(/\n/g, '<br>')}</td></tr>`)
     .join('');
   const adminUrl = new URL('/admin', request.url).toString();
   const html = `<h2 style="font-family:sans-serif">${esc(cfg.label)}</h2><table style="font-family:sans-serif;font-size:14px">${lines}</table><p style="font-family:sans-serif"><a href="${adminUrl}">View all submissions</a></p>`;
@@ -304,8 +363,8 @@ function fmtVal(k, v) {
   return v;
 }
 function fmtDetail(k, r) {
-  if (k === 'resume_url' && r.resume_url) {
-    return `<a href="${esc(r.resume_url)}" target="_blank" rel="noopener noreferrer">${esc(r.resume_url)}</a>`;
+  if ((k === 'resume_url' || k === 'company_website') && r[k]) {
+    return `<a href="${esc(r[k])}" target="_blank" rel="noopener noreferrer">${esc(r[k])}</a>`;
   }
   if (k === 'resume_file_name' && r.resume_file_id) {
     return `<a href="/admin/resume?id=${encodeURIComponent(r.resume_file_id)}">${esc(r.resume_file_name)}</a>`;
@@ -333,6 +392,8 @@ function checkAuth(request, env) {
   const pass = decoded.slice(decoded.indexOf(':') + 1);
   return timingSafeEqual(pass, env.ADMIN_PASSWORD);
 }
+
+const pickKind = (v) => (v === 'bid' || v === 'sub' ? v : 'apply');
 
 async function handleAdmin(request, env, url) {
   const auth = checkAuth(request, env);
@@ -362,16 +423,17 @@ async function handleAdmin(request, env, url) {
   }
 
   if (url.pathname === '/admin/export') {
-    const kind = url.searchParams.get('type') === 'bid' ? 'bid' : 'apply';
+    const kind = pickKind(url.searchParams.get('type'));
     const favOnly = kind === 'apply' && url.searchParams.get('fav') === '1';
     const { results } = await env.DB.prepare(`SELECT * FROM ${FORMS[kind].table} ${favOnly ? 'WHERE favorite = 1' : ''} ORDER BY id DESC`).all();
     const cols = results.length ? Object.keys(results[0]) : [];
-    const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // A leading = + - @ would run as a formula in Excel, so those cells get a ' in front.
+    const csvCell = (v) => `"${String(v ?? '').replace(/^(?=[=+\-@])/, "'").replace(/"/g, '""')}"`;
     const csv = [cols.join(','), ...results.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\r\n');
     return new Response(csv, {
       headers: {
         'content-type': 'text/csv; charset=utf-8',
-        'content-disposition': `attachment; filename="linelite-${kind === 'bid' ? 'bid-requests' : 'applications'}.csv"`,
+        'content-disposition': `attachment; filename="linelite-${{ apply: 'applications', bid: 'bid-requests', sub: 'subcontractors' }[kind]}.csv"`,
         'cache-control': 'no-store',
       },
     });
@@ -395,22 +457,27 @@ async function handleAdmin(request, env, url) {
     });
   }
 
-  const tab = url.searchParams.get('tab') === 'bid' ? 'bid' : 'apply';
+  const tab = pickKind(url.searchParams.get('tab'));
   const isApply = tab === 'apply';
   const favOnly = isApply && url.searchParams.get('fav') === '1';
-  const [apps, bids, favs] = await Promise.all([
+  const [apps, bids, subs, favs] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) AS n FROM applications').first(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM bid_requests').first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM subcontractors').first(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM applications WHERE favorite = 1').first(),
   ]);
   const { results } = await env.DB.prepare(`SELECT * FROM ${FORMS[tab].table} ${favOnly ? 'WHERE favorite = 1' : ''} ORDER BY id DESC LIMIT 500`).all();
 
-  const summary = tab === 'apply'
-    ? (r) => [r.full_name, r.position, r.location, r.phone, r.email]
-    : (r) => [r.company, r.contact_name, r.project_location, r.work_types, r.phone, r.email];
-  const heads = tab === 'apply'
-    ? ['Name', 'Position', 'Location', 'Phone', 'Email']
-    : ['Company', 'Contact', 'Location', 'Work', 'Phone', 'Email'];
+  const summary = {
+    apply: (r) => [r.full_name, r.position, r.location, r.phone, r.email],
+    bid: (r) => [r.company, r.contact_name, r.project_location, r.work_types, r.phone, r.email],
+    sub: (r) => [r.company, r.home_base, `${r.crews_total} ${r.crews_total === 1 ? 'crew' : 'crews'}`, r.work_types, r.insurance_status, r.phone],
+  }[tab];
+  const heads = {
+    apply: ['Name', 'Position', 'Location', 'Phone', 'Email'],
+    bid: ['Company', 'Contact', 'Location', 'Work', 'Phone', 'Email'],
+    sub: ['Company', 'Home base', 'Crews', 'Work', 'Insurance', 'Phone'],
+  }[tab];
 
   const rows = results.map((r) => {
     const detail = Object.entries(r)
@@ -443,6 +510,7 @@ summary:hover{background:var(--dark2)}summary span{overflow:hidden;text-overflow
 .detail{background:var(--dark2);padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 24px}
 .kv span{color:#9a9aaa;font-size:12px;text-transform:uppercase;letter-spacing:1px}.kv p{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}.kv a{color:var(--cyan)}
 .empty{color:#9a9aaa;padding:30px 12px}
+#search{width:100%;margin-bottom:12px;padding:11px 14px;background:var(--dark2);border:1px solid var(--line);border-radius:3px;color:#fff;font:inherit;font-size:16px}
 .fav{width:36px;height:36px;margin:-6px 0;padding:0;background:none;border:0;color:#55566a;font-size:22px;line-height:1;cursor:pointer}
 .fav:hover{color:#ffc53d}.fav[aria-pressed="true"]{color:#ffc53d}
 @media(max-width:800px){.head{display:none}summary{grid-template-columns:1fr;position:relative;padding-right:56px}summary span:nth-child(n+5){display:none}.fav{position:absolute;top:8px;right:6px;width:44px;height:44px;margin:0}}
@@ -452,13 +520,24 @@ summary:hover{background:var(--dark2)}summary span{overflow:hidden;text-overflow
 <div class="tabs">
 <a href="/admin?tab=apply" class="${tab === 'apply' ? 'on' : ''}">Job applications (${apps.n})</a>
 <a href="/admin?tab=bid" class="${tab === 'bid' ? 'on' : ''}">Bid requests (${bids.n})</a>
+<a href="/admin?tab=sub" class="${tab === 'sub' ? 'on' : ''}">Subcontractors (${subs.n})</a>
 ${isApply ? `<a class="favs ${favOnly ? 'on' : ''}" href="/admin?tab=apply${favOnly ? '' : '&fav=1'}">\u2605 Favorites (<span id="fav-count">${favs.n}</span>)</a>` : ''}
 <a class="csv" href="/admin/export?type=${tab}${favOnly ? '&fav=1' : ''}">Download CSV</a>
 </div>
+${tab === 'sub' ? '<input id="search" type="search" placeholder="Search subs: state, city, boring, splicing, bucket trucks…" aria-label="Search subcontractors">' : ''}
 <div class="head"><span>Received</span>${heads.map((h) => `<span>${h}</span>`).join('')}${isApply ? '<span></span>' : ''}</div>
 ${rows || `<div class="empty">${favOnly ? 'No favorites yet. Tap the star on an applicant to add them.' : 'Nothing here yet.'}</div>`}
 </main>
 <script>
+// Every word typed has to appear somewhere in the sub's details
+const search = document.getElementById('search');
+if (search) search.addEventListener('input', () => {
+  const words = search.value.toLowerCase().split(/[\\s,]+/).filter(Boolean);
+  document.querySelectorAll('details').forEach((d) => {
+    const text = [...d.querySelectorAll('.kv p')].map((p) => p.textContent).join(' ').toLowerCase();
+    d.hidden = !words.every((w) => w.length === 2 ? new RegExp('\\\\b' + w.replace(/\\W/g, '') + '\\\\b').test(text) : text.includes(w));
+  });
+});
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('.fav');
   if (!btn) return;
@@ -506,9 +585,10 @@ export default {
     // Old Wix URLs
     if (path === '/apply-today') return Response.redirect(new URL('/apply', url).toString(), 301);
 
-    if (path === '/api/apply' || path === '/api/bid') {
+    const kind = { '/api/apply': 'apply', '/api/bid': 'bid', '/api/subcontractor': 'sub' }[path];
+    if (kind) {
       if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405);
-      return handleSubmit(path === '/api/apply' ? 'apply' : 'bid', request, env, ctx);
+      return handleSubmit(kind, request, env, ctx);
     }
 
     if (path === '/admin' || path === '/admin/export' || path === '/admin/resume' || path === '/admin/favorite') {

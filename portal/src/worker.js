@@ -851,7 +851,7 @@ async function deleteDoc(env, id) {
   return redirect('/admin/docs', ok(`Deleted ${doc.title}.`));
 }
 
-// ── Applicants and bid requests ──
+// ── Applicants, bid requests and subcontractors ──
 // These come from the forms on linelite.net and live in the website's tables in the same database.
 const SUBMISSIONS = {
   apply: {
@@ -864,6 +864,12 @@ const SUBMISSIONS = {
     table: 'bid_requests',
     file: 'linelite-bid-requests.csv',
     summary: (r) => [r.company, r.contact_name, r.project_location],
+    skip: ['id', 'ip', 'user_agent', 'consent'],
+  },
+  sub: {
+    table: 'subcontractors',
+    file: 'linelite-subcontractors.csv',
+    summary: (r) => [r.company, r.home_base, `${r.crews_total} ${r.crews_total === 1 ? 'crew' : 'crews'}`],
     skip: ['id', 'ip', 'user_agent', 'consent'],
   },
 };
@@ -890,7 +896,7 @@ function submissionDetail(kind, r) {
     else if (k === 'email') v = `<a href="mailto:${esc(r[k])}">${esc(r[k])}</a>`;
     else if (k === 'phone') v = `<a href="tel:${esc(String(r[k]).replace(/[^\d+]/g, ''))}">${esc(r[k])}</a>`;
     else if (k === 'resume_file_name' && r.resume_file_id) v = `<a href="/admin/resume?id=${encodeURIComponent(r.resume_file_id)}">${esc(r[k])}</a>`;
-    else if (k === 'resume_url' && /^https?:\/\//i.test(r[k])) v = `<a href="${esc(r[k])}" target="_blank" rel="noopener noreferrer">${esc(r[k])}</a>`;
+    else if ((k === 'resume_url' || k === 'company_website') && /^https?:\/\//i.test(r[k])) v = `<a href="${esc(r[k])}" target="_blank" rel="noopener noreferrer">${esc(r[k])}</a>`;
     else v = esc(r[k]);
     return `<div style="margin-top:8px"><div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.5px">${esc(labelize(k))}</div><div style="white-space:pre-wrap;word-break:break-word">${v}</div></div>`;
   }).join('');
@@ -927,6 +933,22 @@ async function adminBids(env, user, url) {
 <div class="row" style="margin-bottom:14px"><a class="btn small alt" href="/admin/bids.csv">Download CSV</a></div>
 ${submissionCards('bid', rows) || '<p class="muted">No bid requests yet.</p>'}`;
   return layout({ title: 'Bid requests', body, user, active: 'admin', flash: flashFrom(url), wide: true });
+}
+
+async function adminSubs(env, user, url) {
+  const all = await loadSubmissions(env, 'sub', false);
+  // Every word has to match somewhere; two letters match whole words only, so "in" finds Indiana's IN and not "splicing".
+  const q = (url.searchParams.get('q') || '').slice(0, 100);
+  const words = q.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const rows = all.filter((r) => {
+    const text = Object.keys(r).filter((k) => !SUBMISSIONS.sub.skip.includes(k)).map((k) => r[k] ?? '').join(' ').toLowerCase();
+    return words.every((w) => (w.length === 2 ? text.split(/\W+/).includes(w) : text.includes(w)));
+  });
+  const body = `<h1>Subcontractors</h1><p class="sub">Companies that signed up to sub for Line Lite, from the form on linelite.net/subcontractors.</p>${adminTabs('subs', user.role)}
+<form method="get" action="/admin/subs" class="row" style="margin-bottom:14px;flex-wrap:nowrap"><input type="search" name="q" value="${esc(q)}" placeholder="State, city, boring, splicing…" aria-label="Search subcontractors"><button class="btn small">Search</button></form>
+<div class="row" style="margin-bottom:14px"><a class="btn small alt" href="/admin/subs.csv">Download CSV</a></div>
+${submissionCards('sub', rows) || `<p class="muted">${q ? 'No subs match that search.' : 'No subcontractors yet.'}</p>`}`;
+  return layout({ title: 'Subcontractors', body, user, active: 'admin', flash: flashFrom(url), wide: true });
 }
 
 async function toggleFavorite(request, env, id) {
@@ -1108,6 +1130,8 @@ export default {
         // Admin-only pages
         if (path === '/admin/bids') return adminBids(env, user, url);
         if (path === '/admin/bids.csv') return submissionsCsv(env, 'bid', url);
+        if (path === '/admin/subs') return adminSubs(env, user, url);
+        if (path === '/admin/subs.csv') return submissionsCsv(env, 'sub', url);
         if (path === '/admin/dropbox/connect') return dropboxConnect(env, url);
         if (path === '/admin/dropbox/callback') return dropboxCallback(env, url);
         m = path.match(/^\/admin\/docs\/(\d+)\/visibility$/);

@@ -9,10 +9,11 @@ public/                 The website (plain HTML/CSS/JS, served as static files)
   index.html            Home page
   apply/                Job application form
   request-a-bid/        Client intake / bid request form
+  subcontractors/       Subcontractor sign-up form
   privacy-policy/       Privacy policy
   css/site.css          All styles
   js/site.js            Menu, animations
-  js/forms.js           Sends both forms to the API
+  js/forms.js           Sends the forms to the API
   img/                  Photos + logo (already compressed for the web)
 src/worker.js           Saves form submissions to D1, admin page, old-URL redirects
 wrangler.jsonc          Cloudflare config (Worker name, D1 binding)
@@ -21,7 +22,7 @@ portal/                 Employee portal at team.linelite.net (separate Worker, s
 
 ## Where submissions go
 
-- Both forms save to the D1 database `linelite-forms` (tables `applications` and `bid_requests`). The tables are created automatically on the first submission.
+- All three forms save to the D1 database `linelite-forms` (tables `applications`, `bid_requests` and `subcontractors`). The tables are created automatically on the first submission.
 - Resumes attached to applications (5 MB max) are saved in D1 too, in the `resume_chunks` table. Download them from the application's details on the admin page.
 - View them at **https://linelite.net/admin**. Any username works; the password is the `ADMIN_PASSWORD` secret. There's a **Download CSV** button on each tab.
 - Tap the star on a job application to favorite it, then use the **Favorites** button to show only those. Favorites are saved in D1 (`applications.favorite`), so everyone who logs in sees the same list.

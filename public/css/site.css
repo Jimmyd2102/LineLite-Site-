@@ -780,6 +780,9 @@
     z-index: 1;
   }
 
+  .cta-section .cta-alt { margin: 28px auto 0; color: white; }
+  .cta-alt a { color: white; font-weight: 600; }
+
   .btn-white:hover { transform: translateY(-2px); }
 
   /* ── FOOTER ── */

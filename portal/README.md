@@ -41,7 +41,7 @@ To use different folders, add the Worker variables `DROPBOX_INCIDENT_FOLDER` and
 | Applicants (job applications from linelite.net) | | ✓ | ✓ |
 | Read submitted Incident reports | | ✓ | ✓ |
 | Read submitted HR reports | | | ✓ |
-| Timesheets, employees, uploading docs, company info, bid requests | | | ✓ |
+| Timesheets, employees, uploading docs, company info, bid requests, subcontractors | | | ✓ |
 
 Set someone's level under Admin → Employees → Access.
 
@@ -54,7 +54,7 @@ Add to home screen: team.linelite.net/install has step-by-step instructions for 
 - **Employees**: add people, reset PINs, give admin access, or set someone inactive (they're logged out right away and can't log in).
 - **Docs**: upload files up to 10 MB (PDF, Word, Excel, PowerPoint, text, photos), choose who can see each one (Everyone, Managers + admins, or Admins only; change it any time from the list), and see who has or hasn't signed.
 - **Company info**: edit the info page and post announcements.
-- **Applicants** and **Bid requests**: the submissions from the forms on linelite.net, with resume downloads, favorites and CSV export. Same data as linelite.net/admin, which still works.
+- **Applicants**, **Bid requests** and **Subcontractors** (searchable): the submissions from the forms on linelite.net, with resume downloads, favorites and CSV export. Same data as linelite.net/admin, which still works.
 
 ## One-time setup in Cloudflare
 

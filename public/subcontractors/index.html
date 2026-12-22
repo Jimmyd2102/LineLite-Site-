@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Subcontractor Sign-Up | Line Lite</title>
+<meta name="description" content="Run your own fiber or OSP crew? Tell Line Lite where you work, what you do, and what you have for crews and equipment." />
+<meta name="theme-color" content="#12131a" />
+<link rel="canonical" href="https://linelite.net/subcontractors/" />
+<meta property="og:site_name" content="Line Lite" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://linelite.net/subcontractors/" />
+<meta property="og:title" content="Subcontractor Sign-Up | Line Lite" />
+<meta property="og:description" content="Fiber and OSP crews: get on the Line Lite subcontractor list." />
+<meta property="og:image" content="https://linelite.net/img/og-image.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Line Lite bucket trucks and crew on an aerial job" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/site.webmanifest" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/site.css" />
+</head>
+<body class="form-page">
+
+<header class="form-hero has-photo">
+  <div class="form-hero-bg" style="background-image:url('/img/crew-trucks.jpg');background-position:center 45%;"></div>
+  <div class="container">
+    <a href="/" class="form-brand" aria-label="Back to Line Lite home">
+      <img src="/img/logo.png" alt="Line Lite logo" width="52" height="52" />
+      <span>Line Lite</span>
+    </a>
+    <div class="eyebrow-plain">Subcontractors</div>
+    <h1>Sub for Us.</h1>
+    <p>Run your own crew? Tell us where you work, what you do, and what you have for equipment. When we have a job that fits, we'll call.</p>
+  </div>
+</header>
+
+<main class="form-wrap">
+  <div class="form-card">
+    <form data-endpoint="/api/subcontractor">
+      <h2 class="form-section-title">Your Company</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="company">Company name <span class="req">*</span></label>
+          <input type="text" id="company" name="company" autocomplete="organization" required maxlength="160" />
+        </div>
+        <div class="field">
+          <label for="company_website">Website</label>
+          <input type="text" id="company_website" name="company_website" placeholder="yourcompany.com (leave blank if none)" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="300" />
+        </div>
+        <div class="field">
+          <label for="contact_name">Your name <span class="req">*</span></label>
+          <input type="text" id="contact_name" name="contact_name" autocomplete="name" required maxlength="120" />
+        </div>
+        <div class="field">
+          <label for="title">Title / role</label>
+          <input type="text" id="title" name="title" autocomplete="organization-title" placeholder="e.g. Owner" maxlength="120" />
+        </div>
+        <div class="field">
+          <label for="email">Email <span class="req">*</span></label>
+          <input type="email" id="email" name="email" autocomplete="email" required maxlength="200" />
+        </div>
+        <div class="field">
+          <label for="phone">Phone <span class="req">*</span></label>
+          <input type="tel" id="phone" name="phone" autocomplete="tel" required maxlength="40" />
+        </div>
+        <div class="field">
+          <label for="home_base">Home base <span class="req">*</span></label>
+          <input type="text" id="home_base" name="home_base" placeholder="City, state" required maxlength="200" />
+        </div>
+        <div class="field">
+          <label for="years_in_business">Years in business</label>
+          <input type="text" id="years_in_business" name="years_in_business" inputmode="numeric" pattern="[0-9]*" title="Numbers only" maxlength="3" />
+        </div>
+      </div>
+
+      <h2 class="form-section-title">Work You Do</h2>
+      <div class="form-grid">
+        <div class="field full" data-require-one="Type of work">
+          <span class="label">Type of work <span class="req">*</span></span>
+          <div class="check-grid">
+            <label class="check"><input type="checkbox" name="work_types" value="Aerial strand &amp; lash" /> Aerial strand &amp; lash</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Overlash" /> Overlash</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Fiber splicing &amp; testing" /> Fiber splicing &amp; testing</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Directional boring" /> Directional boring</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Plowing / trenching" /> Plowing / trenching</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Underground fiber pulling" /> Underground fiber pulling</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Fiber blowing / jetting" /> Fiber blowing / jetting</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Drops &amp; installs" /> Drops &amp; installs</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Pole transfers / make-ready" /> Pole transfers / make-ready</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Maintenance &amp; break/fix" /> Maintenance &amp; break/fix</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Storm / emergency response" /> Storm / emergency response</label>
+            <label class="check"><input type="checkbox" name="work_types" value="Other" /> Other</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="states_worked">States you work in <span class="req">*</span></label>
+          <input type="text" id="states_worked" name="states_worked" placeholder="e.g. IN, OH, KY" required maxlength="200" />
+        </div>
+        <div class="field">
+          <label for="travel">Willing to travel?</label>
+          <select id="travel" name="travel">
+            <option value="">Select one…</option>
+            <option>Yes, anywhere</option>
+            <option>Yes, within our region</option>
+            <option>Local work only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="availability">When could you start?</label>
+          <select id="availability" name="availability">
+            <option value="">Select one…</option>
+            <option>Available now</option>
+            <option>Within 2 weeks</option>
+            <option>Within 1–2 months</option>
+            <option>Booked for now, keep us on the list</option>
+          </select>
+        </div>
+      </div>
+
+      <h2 class="form-section-title">Crews &amp; Equipment</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="crews_total">Total crews <span class="req">*</span></label>
+          <input type="text" id="crews_total" name="crews_total" required inputmode="numeric" pattern="[0-9]*" title="Numbers only" maxlength="3" />
+        </div>
+        <div class="field">
+          <label for="crews_aerial">Aerial crews</label>
+          <input type="text" id="crews_aerial" name="crews_aerial" inputmode="numeric" pattern="[0-9]*" title="Numbers only" maxlength="3" />
+        </div>
+        <div class="field">
+          <label for="crews_underground">Underground crews</label>
+          <input type="text" id="crews_underground" name="crews_underground" inputmode="numeric" pattern="[0-9]*" title="Numbers only" maxlength="3" />
+        </div>
+        <div class="field">
+          <label for="crews_splicing">Splicing crews</label>
+          <input type="text" id="crews_splicing" name="crews_splicing" inputmode="numeric" pattern="[0-9]*" title="Numbers only" maxlength="3" />
+        </div>
+        <div class="field full">
+          <span class="label">Equipment you have</span>
+          <div class="check-grid">
+            <label class="check"><input type="checkbox" name="equipment" value="Bucket trucks" /> Bucket trucks</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Digger derrick" /> Digger derrick</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Reel trailers" /> Reel trailers</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Lashers" /> Lashers</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Fusion splicer" /> Fusion splicer</label>
+            <label class="check"><input type="checkbox" name="equipment" value="OTDR / test gear" /> OTDR / test gear</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Splice trailer / van" /> Splice trailer / van</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Directional drill" /> Directional drill</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Vac trailer / truck" /> Vac trailer / truck</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Mini excavator / trencher" /> Mini excavator / trencher</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Vibratory plow" /> Vibratory plow</label>
+            <label class="check"><input type="checkbox" name="equipment" value="Fiber blower / puller" /> Fiber blower / puller</label>
+          </div>
+        </div>
+        <div class="field full">
+          <label for="equipment_details">Equipment details</label>
+          <textarea id="equipment_details" name="equipment_details" maxlength="4000" placeholder="How many of each, and anything not listed. e.g. 3 bucket trucks (2 at 40 ft), 2 reel trailers, 1 ribbon splicer"></textarea>
+        </div>
+      </div>
+
+      <h2 class="form-section-title">Insurance &amp; Safety</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="insurance_status">Insurance status <span class="req">*</span></label>
+          <select id="insurance_status" name="insurance_status" required>
+            <option value="">Select one…</option>
+            <option>Current, can send a COI now</option>
+            <option>Some coverage, would need to add more</option>
+            <option>Expired or renewing</option>
+            <option>Not insured yet</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="insurance_expires">Policy expiration date</label>
+          <input type="date" id="insurance_expires" name="insurance_expires" />
+        </div>
+        <div class="field full">
+          <span class="label">Coverage you carry</span>
+          <div class="check-grid">
+            <label class="check"><input type="checkbox" name="coverages" value="General liability" /> General liability</label>
+            <label class="check"><input type="checkbox" name="coverages" value="Commercial auto" /> Commercial auto</label>
+            <label class="check"><input type="checkbox" name="coverages" value="Workers&#39; comp" /> Workers&#39; comp</label>
+            <label class="check"><input type="checkbox" name="coverages" value="Umbrella / excess" /> Umbrella / excess</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="liability_limits">General liability limits</label>
+          <input type="text" id="liability_limits" name="liability_limits" placeholder="e.g. $1M per occurrence / $2M aggregate" maxlength="200" />
+        </div>
+        <div class="field">
+          <label for="certifications">Safety training / certifications</label>
+          <input type="text" id="certifications" name="certifications" placeholder="e.g. OSHA 10, CDL, FOA, flagging" maxlength="200" />
+        </div>
+      </div>
+
+      <h2 class="form-section-title">Experience</h2>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="recent_work">Recent work</label>
+          <textarea id="recent_work" name="recent_work" maxlength="4000" placeholder="Who you have worked for, where, and what you built or repaired."></textarea>
+        </div>
+        <div class="field full">
+          <label for="notes">Anything else we should know?</label>
+          <textarea id="notes" name="notes" maxlength="4000" placeholder="Rates, references, crew schedule, payment terms you need."></textarea>
+        </div>
+        <div class="field full">
+          <label for="referral">How did you hear about us?</label>
+          <input type="text" id="referral" name="referral" maxlength="200" />
+        </div>
+      </div>
+
+      <!-- Spam trap: real people never see or fill this -->
+      <div class="hp" aria-hidden="true">
+        <label for="fax_ext">Leave this empty</label>
+        <input type="text" id="fax_ext" name="fax_ext" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <div class="checks-stack">
+        <label class="check"><input type="checkbox" name="consent" required /> <span>I agree to Line Lite storing this information and contacting me about subcontract work. <span class="req">*</span></span></label>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn-submit">Join the Sub List</button>
+        <a href="/" class="back-link">← Back to Line Lite</a>
+      </div>
+
+      <div id="form-status" class="form-status" role="alert"></div>
+
+      <p class="form-fine">Please don't send a W-9, tax ID, or bank info here. We'll ask for your COI and paperwork when there's a job. Questions? Email <a href="mailto:info@linelite.net">info@linelite.net</a>. See our <a href="/privacy-policy">privacy policy</a>.</p>
+    </form>
+
+    <div id="form-success" class="form-success" role="status">
+      <div class="check-badge">✓</div>
+      <h2>You're on the List</h2>
+      <p>Thanks. We have your info and will reach out when we have work that fits your crews and area.</p>
+      <a href="/" class="btn-primary">Back to Line Lite</a>
+    </div>
+  </div>
+</main>
+
+<script src="/js/forms.js" defer></script>
+</body>
+</html>
